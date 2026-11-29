@@ -236,8 +236,9 @@ public final class MainActivity extends AppCompatActivity
         super.onDestroy();
         hub.removeListener(this);
         StreamService.clearStatusListener(this);
-        // A running stream still needs live host status for its overlay.
-        if (isFinishing() && !StreamService.isActive()) hub.shutdownLink();
+        // A running stream still needs live host status for its overlay, and so does a newer
+        // instance of this activity (a finishing one is destroyed after its successor resumes).
+        if (isFinishing() && !StreamService.isActive() && !hub.hasListeners()) hub.shutdownLink();
     }
 
     private float density() {

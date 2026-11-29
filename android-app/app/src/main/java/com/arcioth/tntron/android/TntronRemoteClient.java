@@ -53,7 +53,7 @@ public final class TntronRemoteClient {
 
     // TCP state
     private volatile Socket subSocket;
-    private Socket cmdSocket;
+    private volatile Socket cmdSocket;
     private BufferedReader cmdReader;
     private BufferedWriter cmdWriter;
     private final Object cmdLock = new Object();
@@ -134,9 +134,9 @@ public final class TntronRemoteClient {
         connected = false;
         closeQuiet(subSocket);
         subSocket = null;
-        synchronized (cmdLock) {
-            closeCmdLocked();
-        }
+        // Not under cmdLock: a command in flight holds it across blocking I/O for seconds, and this
+        // runs on the main thread. Closing the socket makes that I/O fail, and the sender cleans up.
+        closeQuiet(cmdSocket);
         synchronized (btWriteLock) {
             closeQuietBt(btSocket);
             btSocket = null;
@@ -221,17 +221,20 @@ public final class TntronRemoteClient {
             return;
         }
 
+        // Owned by this session. A loop retired by shutdown() can still be unwinding while its
+        // successor is live, so the cleanup below must never touch a socket it did not open.
+        BluetoothSocket sock = null;
         try {
             notifyConnection(false, "Bluetooth connecting to " + btName + "...");
             BluetoothDevice dev = adapter.getRemoteDevice(btMac);
-            BluetoothSocket sock = openRfcommSocket(dev);
+            sock = openRfcommSocket(dev);
             if (myGen != generation || !running) {
-                closeQuietBt(sock);
                 return;
             }
             BufferedReader reader = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8));
             BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(sock.getOutputStream(), StandardCharsets.UTF_8));
             synchronized (btWriteLock) {
+                if (myGen != generation || !running) return;
                 btSocket = sock;
                 btWriter = writer;
                 btPendingCallbacks.clear();
@@ -265,13 +268,15 @@ public final class TntronRemoteClient {
                 notifyConnection(false, "BT Offline: " + msg);
             }
         } finally {
-            connected = false;
+            closeQuietBt(sock);
             synchronized (btWriteLock) {
-                closeQuietBt(btSocket);
-                btSocket = null;
-                btWriter = null;
-                btPendingCallbacks.clear();
+                if (sock != null && btSocket == sock) {
+                    btSocket = null;
+                    btWriter = null;
+                    btPendingCallbacks.clear();
+                }
             }
+            if (myGen == generation) connected = false;
         }
     }
 
@@ -300,11 +305,11 @@ public final class TntronRemoteClient {
     }
 
     private void runTcpSession(int myGen) {
+        Socket s = null;
         try {
             notifyConnection(false, "TCP connecting to " + host + ":" + port + "...");
-            Socket s = openTcpSocket();
+            s = openTcpSocket();
             if (myGen != generation || !running) {
-                closeQuiet(s);
                 return;
             }
             subSocket = s;
@@ -332,9 +337,9 @@ public final class TntronRemoteClient {
                 notifyConnection(false, "TCP Offline: " + msg);
             }
         } finally {
-            connected = false;
-            closeQuiet(subSocket);
-            subSocket = null;
+            closeQuiet(s);
+            if (s != null && subSocket == s) subSocket = null;
+            if (myGen == generation) connected = false;
         }
     }
 
@@ -343,11 +348,21 @@ public final class TntronRemoteClient {
     }
 
     private JSONObject sendTcpSync(JSONObject payload) {
+        int myGen = generation;
         synchronized (cmdLock) {
             for (int attempt = 0; attempt < 2; attempt++) {
+                // The link was dropped or re-targeted while this command waited: it is void.
+                if (myGen != generation) {
+                    closeCmdLocked();
+                    return null;
+                }
                 try {
                     if (cmdSocket == null || cmdSocket.isClosed() || !cmdSocket.isConnected()) {
                         cmdSocket = openTcpSocket();
+                        if (myGen != generation) {
+                            closeCmdLocked();
+                            return null;
+                        }
                         cmdSocket.setSoTimeout(3000);
                         cmdReader = new BufferedReader(new InputStreamReader(cmdSocket.getInputStream(), StandardCharsets.UTF_8));
                         cmdWriter = new BufferedWriter(new OutputStreamWriter(cmdSocket.getOutputStream(), StandardCharsets.UTF_8));
