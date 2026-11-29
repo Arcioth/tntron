@@ -1093,7 +1093,7 @@ public final class MainActivity extends AppCompatActivity
         // Audio
         LinearLayout audioCard = makeCard();
         audioCard.addView(makeSectionHeading("Stream Audio"));
-        addChoiceRow(audioCard, "PC music (what tntron is playing)", new String[]{"In stream", "Off"},
+        addChoiceRow(audioCard, "PC music (tntron and anything else your PC plays)", new String[]{"In stream", "Off"},
                 () -> streamConfig.hostMusic ? 0 : 1, i -> streamConfig.hostMusic = i == 0);
 
         musicVolLabel = new TextView(this);

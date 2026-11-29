@@ -326,7 +326,13 @@ public final class StreamService extends Service implements ConnectChecker {
     private void onRelayState(boolean receiving, String detail) {
         mainHandler.post(() -> {
             if (relay == null) return;
-            setMusic(receiving ? "Music: PC audio from " + detail : "Music: " + detail);
+            if (receiving) {
+                setMusic("Music: PC audio from " + detail);
+            } else if (detail != null && detail.toLowerCase().contains("auth")) {
+                setMusic("Music: " + detail + " — enter the pairing PIN in the Connect tab");
+            } else {
+                setMusic("Music: " + detail);
+            }
         });
     }
 

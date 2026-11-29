@@ -43,10 +43,10 @@ jobs:
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
 
-      - name: Build release APK
+      - name: Run unit tests and build release APK
         run: |
           chmod +x android-app/gradlew
-          ./android-app/gradlew -p android-app assembleRelease --no-daemon --stacktrace
+          ./android-app/gradlew -p android-app testReleaseUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

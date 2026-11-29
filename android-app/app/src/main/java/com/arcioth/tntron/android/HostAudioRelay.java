@@ -34,6 +34,9 @@ public final class HostAudioRelay {
     private static final int READ_TIMEOUT_MS = 4000;
     private static final int RETRY_DELAY_MS = 3000;
     private static final int MAX_IDLE_MS = 20000;
+    /** What the host answers to a command it cannot parse. */
+    private static final String UNKNOWN_COMMAND_ERROR = "invalid command JSON";
+    private static final String OUTDATED_HOST_MESSAGE = "update tntron on the PC to relay music";
 
     private final int sampleRate;
     private final int channels;
@@ -245,7 +248,13 @@ public final class HostAudioRelay {
         req.put("rate", sampleRate);
         req.put("channels", channels);
         writeLine(out, req.toString());
-        expectOk(readLine(in), "host cannot relay audio");
+        try {
+            expectOk(readLine(in), "host cannot relay audio");
+        } catch (IOException e) {
+            // A tntron build from before the relay existed does not recognise the command.
+            if (UNKNOWN_COMMAND_ERROR.equals(e.getMessage())) throw new IOException(OUTDATED_HOST_MESSAGE);
+            throw e;
+        }
 
         receiving = true;
         notifyState(true, host + ":" + tcpPort);
@@ -280,8 +289,7 @@ public final class HostAudioRelay {
             if (resp.optBoolean("ok", false)) return;
             throw new IOException(resp.optString("error", fallbackError));
         } catch (org.json.JSONException e) {
-            // A host without the audio_stream command answers with something else entirely.
-            throw new IOException("update tntron on the PC to relay music");
+            throw new IOException(OUTDATED_HOST_MESSAGE);
         }
     }
 

@@ -30,6 +30,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    testOptions {
+        // Plain-JVM unit tests: framework calls (SystemClock, ...) return defaults instead of throwing
+        unitTests.returnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -37,4 +42,8 @@ dependencies {
     implementation 'com.google.android.material:material:1.12.0'
     // Screen capture -> RTMP / RTSP / SRT streaming, GL overlay filters
     implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'
+
+    testImplementation 'junit:junit:4.13.2'
+    // Real org.json for unit tests (the android.jar on the test classpath only has stubs)
+    testImplementation 'org.json:json:20240303'
 }
