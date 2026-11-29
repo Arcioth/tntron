@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+  # Pushing a version tag (v*) builds the same bundle into its own, permanent release
+  # instead of the rolling `nightly` one.
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: write
@@ -11,6 +16,8 @@ permissions:
 jobs:
   build-nightly:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -64,7 +71,7 @@ jobs:
       - name: Build nightly bundle with GIFs
         run: |
           chmod +x scripts/build-nightly.sh
-          TNTRON_GIFS_DIR="$PWD/assets/gifs" NIGHTLY_TAG="nightly" bash scripts/build-nightly.sh
+          TNTRON_GIFS_DIR="$PWD/assets/gifs" NIGHTLY_TAG="$RELEASE_TAG" bash scripts/build-nightly.sh
 
       - name: Build Fabric 26.2 Minecraft mod JAR
         run: |
@@ -102,15 +109,16 @@ jobs:
           (cd dist && sha256sum "$(basename "$APK_DST")" > "$(basename "$APK_DST").sha256")
           ls -lh "$APK_DST"
 
-      - name: Publish Nightly Release
+      - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nightly
-          name: Nightly Build (with GIFs, Extensions, Fabric 26.2 Mod & Android APK)
-          prerelease: true
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG == 'nightly' && 'Nightly Build (with GIFs, Extensions, Fabric 26.2 Mod & Android APK)' || format('tntron {0}', env.RELEASE_TAG) }}
+          prerelease: ${{ env.RELEASE_TAG == 'nightly' }}
+          generate_release_notes: ${{ env.RELEASE_TAG != 'nightly' }}
           files: |
-            dist/tntron-nightly-linux-*.tar.gz
-            dist/tntron-nightly-linux-*.sha256
+            dist/tntron-${{ env.RELEASE_TAG }}-linux-*.tar.gz
+            dist/tntron-${{ env.RELEASE_TAG }}-linux-*.sha256
             dist/tntron-gifs-pack.tar.gz
             dist/tntron-fabric-*.jar
             dist/tntron-fabric-*.sha256
