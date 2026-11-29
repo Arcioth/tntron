@@ -12,6 +12,7 @@ import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.projection.MediaProjectionManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
@@ -155,6 +156,9 @@ public final class MainActivity extends AppCompatActivity
     private EditText streamUrlInput;
     private EditText streamKeyInput;
     private Button streamToggleBtn;
+    private TextView youtubeHelpView;
+    private Button youtubeStudioBtn;
+    private TextView youtubeBitrateHint;
     private TextView musicVolLabel;
     private StreamOverlayView overlayPreview;
     /** Buttons whose highlight follows a setting (choices and toggles) rather than a fixed role. */
@@ -1046,6 +1050,20 @@ public final class MainActivity extends AppCompatActivity
         trackedMutedTexts.add(streamDetailView);
         liveCard.addView(streamDetailView);
 
+        addChoiceRow(liveCard, "Stream to", new String[]{"YouTube", "Custom server"},
+                () -> streamConfig.destination, i -> {
+                    // Keep what was typed for the destination being left before the fields are swapped.
+                    readStreamInputs();
+                    streamConfig.destination = i;
+                    applyDestinationUi();
+                });
+
+        youtubeHelpView = makeMutedLabel("In YouTube Studio choose Create → Go live → Stream and copy the "
+                + "Stream key. The app publishes to YouTube's secure RTMPS ingest; the broadcast starts on "
+                + "its own once video arrives (Auto-start), or press Go live in Studio.");
+        trackedMutedTexts.add(youtubeHelpView);
+        liveCard.addView(youtubeHelpView);
+
         streamUrlInput = makeInput("Server URL (rtmp://, rtsp:// or srt://)",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         streamUrlInput.setText(streamConfig.serverUrl);
@@ -1055,13 +1073,19 @@ public final class MainActivity extends AppCompatActivity
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         // Keep the key masked: this screen may itself be on stream.
         streamKeyInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
-        streamKeyInput.setText(streamConfig.streamKey);
         liveCard.addView(streamKeyInput);
+
+        youtubeStudioBtn = makeBtn("Open YouTube Studio", false, v -> openYoutubeStudio());
+        LinearLayout.LayoutParams studioLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        studioLp.bottomMargin = dp(8);
+        liveCard.addView(youtubeStudioBtn, studioLp);
 
         streamToggleBtn = makeBtn("▶ Start Screen Stream", true, v -> onStreamToggle());
         liveCard.addView(streamToggleBtn, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(liveCard);
+        applyDestinationUi();
 
         // Overlay
         LinearLayout overlayCard = makeCard();
@@ -1129,6 +1153,9 @@ public final class MainActivity extends AppCompatActivity
         // Video
         LinearLayout videoCard = makeCard();
         videoCard.addView(makeSectionHeading("Video (Applies To The Next Stream)"));
+        youtubeBitrateHint = makeMutedLabel("");
+        trackedMutedTexts.add(youtubeBitrateHint);
+        videoCard.addView(youtubeBitrateHint);
         addChoiceRow(videoCard, "Orientation", new String[]{"Portrait", "Landscape"},
                 () -> streamConfig.portrait ? 0 : 1, i -> {
                     streamConfig.portrait = i == 0;
@@ -1144,8 +1171,49 @@ public final class MainActivity extends AppCompatActivity
                 () -> indexOf(StreamConfig.FRAME_RATES, streamConfig.fps),
                 i -> streamConfig.fps = StreamConfig.FRAME_RATES[i]);
         col.addView(videoCard);
+        updateYoutubeBitrateHint();
 
         return sv;
+    }
+
+    /** Shows the fields that belong to the selected destination and loads its saved key. */
+    private void applyDestinationUi() {
+        if (streamKeyInput == null) return;
+        boolean youtube = streamConfig.isYoutube();
+        youtubeHelpView.setVisibility(youtube ? View.VISIBLE : View.GONE);
+        youtubeStudioBtn.setVisibility(youtube ? View.VISIBLE : View.GONE);
+        streamUrlInput.setVisibility(youtube ? View.GONE : View.VISIBLE);
+        streamKeyInput.setHint(youtube ? "YouTube stream key" : "Stream key (optional)");
+        streamKeyInput.setText(youtube ? streamConfig.youtubeKey : streamConfig.streamKey);
+        updateYoutubeBitrateHint();
+    }
+
+    private void updateYoutubeBitrateHint() {
+        if (youtubeBitrateHint == null) return;
+        if (!streamConfig.isYoutube()) {
+            youtubeBitrateHint.setVisibility(View.GONE);
+            return;
+        }
+        int[] range = streamConfig.youtubeSuggestedKbps();
+        String verdict = streamConfig.bitrateKbps < range[0] ? " Yours is below that, so YouTube may flag low quality."
+                : streamConfig.bitrateKbps > range[1] ? " Yours is above that; a lower one is easier on mobile data." : "";
+        youtubeBitrateHint.setText("YouTube suggests " + formatMbps(range[0]) + "–" + formatMbps(range[1]) + " Mbps for "
+                + streamConfig.resolution + "p at " + streamConfig.fps + " fps." + verdict
+                + " The bitrate drops by itself when the connection cannot keep up.");
+        youtubeBitrateHint.setVisibility(View.VISIBLE);
+    }
+
+    private static String formatMbps(int kbps) {
+        String text = String.format(java.util.Locale.US, "%.2f", kbps / 1000.0);
+        return text.replaceAll("0+$", "").replaceAll("\\.$", "");
+    }
+
+    private void openYoutubeStudio() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://studio.youtube.com/")));
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Open studio.youtube.com in a browser to get your stream key", Toast.LENGTH_LONG).show();
+        }
     }
 
     private static int indexOf(int[] values, int value) {
@@ -1210,11 +1278,16 @@ public final class MainActivity extends AppCompatActivity
         hub.setOverlayOptions(streamConfig.overlayOptions());
         hub.setHostMusicVolumePercent(streamConfig.hostMusicVolume);
         restyleStateBtns();
+        updateYoutubeBitrateHint();
     }
 
     private void readStreamInputs() {
         if (streamUrlInput != null) streamConfig.serverUrl = streamUrlInput.getText().toString().trim();
-        if (streamKeyInput != null) streamConfig.streamKey = streamKeyInput.getText().toString().trim();
+        if (streamKeyInput != null) {
+            String key = streamKeyInput.getText().toString().trim();
+            if (streamConfig.isYoutube()) streamConfig.youtubeKey = key;
+            else streamConfig.streamKey = key;
+        }
     }
 
     private void applyPreviewShape() {
@@ -1234,8 +1307,9 @@ public final class MainActivity extends AppCompatActivity
         }
         readStreamInputs();
         streamConfig.save(prefs);
-        if (!StreamConfig.isSupportedUrl(streamConfig.endpoint())) {
-            Toast.makeText(this, "Enter an rtmp://, rtsp:// or srt:// server URL", Toast.LENGTH_LONG).show();
+        String problem = streamConfig.validationError();
+        if (problem != null) {
+            Toast.makeText(this, problem, Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -1290,7 +1364,7 @@ public final class MainActivity extends AppCompatActivity
         int color = uiStyle.text;
         switch (status.state) {
             case LIVE:
-                headline = "● Live";
+                headline = streamConfig.isYoutube() ? "● Live — sending to YouTube" : "● Live";
                 color = uiStyle.accent;
                 break;
             case FAILED:

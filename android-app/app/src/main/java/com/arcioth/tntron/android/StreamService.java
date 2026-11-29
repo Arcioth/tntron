@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.IntentCompat;
 
 import com.pedro.common.ConnectChecker;
+import com.pedro.common.StreamingStatsReport;
 import com.pedro.encoder.input.gl.render.filters.ViewFilterRender;
 import com.pedro.encoder.input.sources.audio.AudioSource;
 import com.pedro.encoder.input.sources.audio.InternalAudioSource;
@@ -35,6 +36,7 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource;
 import com.pedro.encoder.input.sources.audio.MixAudioSource;
 import com.pedro.encoder.input.sources.video.ScreenSource;
 import com.pedro.library.generic.GenericStream;
+import com.pedro.library.util.QueueAwareBitrateAdapter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -63,6 +65,7 @@ public final class StreamService extends Service implements ConnectChecker {
     private static final int RETRIES = 8;
     private static final long RETRY_DELAY_MS = 5000;
     private static final long LAN_LOOKUP_RETRY_MS = 5000;
+    private static final int MIN_VIDEO_BITRATE = 400 * 1000;
 
     public enum State { IDLE, STARTING, CONNECTING, LIVE, RECONNECTING, FAILED }
 
@@ -129,6 +132,8 @@ public final class StreamService extends Service implements ConnectChecker {
     private GenericStream stream;
     private MediaProjection projection;
     private HostAudioRelay relay;
+    /** Lowers the video bitrate when the uplink cannot keep up, and restores it when it can. */
+    private QueueAwareBitrateAdapter bitrateAdapter;
 
     private final MediaProjection.Callback projectionCallback = new MediaProjection.Callback() {
         @Override
@@ -264,6 +269,17 @@ public final class StreamService extends Service implements ConnectChecker {
             }
 
             s.getStreamClient().setReTries(RETRIES);
+            // Phones stream over uplinks that vary a lot; back the video bitrate off instead of
+            // letting frames pile up (which YouTube reports as a stalled, buffering stream).
+            int videoBitrate = config.bitrateKbps * 1000;
+            int floor = Math.max(MIN_VIDEO_BITRATE, videoBitrate / 5);
+            bitrateAdapter = new QueueAwareBitrateAdapter(videoBitrate + StreamConfig.AUDIO_BITRATE,
+                    floor + StreamConfig.AUDIO_BITRATE, total -> {
+                GenericStream live = stream;
+                if (live != null && live.isStreaming()) {
+                    live.setVideoBitrateOnFly(Math.max(floor, total - StreamConfig.AUDIO_BITRATE));
+                }
+            });
             s.setFpsListener(fps -> mainHandler.post(() -> {
                 if (stream != null) publish(new Status(current.state, current.message, current.music, current.bitrateKbps, fps));
             }));
@@ -353,6 +369,7 @@ public final class StreamService extends Service implements ConnectChecker {
         GenericStream s = stream;
         stream = null;
         relay = null;
+        bitrateAdapter = null;
         if (s != null) {
             try {
                 if (s.isStreaming()) s.stopStream();
@@ -449,6 +466,14 @@ public final class StreamService extends Service implements ConnectChecker {
 
     @Override
     public void onAuthSuccess() {
+    }
+
+    @Override
+    public void onStreamingStats(@NonNull StreamingStatsReport report) {
+        mainHandler.post(() -> {
+            QueueAwareBitrateAdapter adapter = bitrateAdapter;
+            if (stream != null && adapter != null) adapter.onStreamingStats(report);
+        });
     }
 
     @Override

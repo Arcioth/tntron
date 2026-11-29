@@ -53,7 +53,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: stream-overlay-preview
-          path: android-app/app/build/overlay-preview/*.png
+          path: android-app/app/build/overlay-preview/
           if-no-files-found: ignore
 
       # TEMPORARY: print a small preview into the log so it can be inspected without artifact access.
@@ -61,13 +61,8 @@ jobs:
         if: always()
         run: |
           cd android-app/app/build/overlay-preview || exit 0
-          convert portrait-bottom.png -resize 270x480 p.png
-          convert landscape-bottom.png -resize 480x270 l1.png
-          convert landscape-top.png -resize 480x270 l2.png
-          convert l1.png l2.png -append l.png
-          convert p.png l.png +append -background black -quality 62 preview.jpg
           echo "PREVIEW_BEGIN"
-          base64 -w 0 preview.jpg
+          base64 -w 0 contact-sheet.jpg
           echo
           echo "PREVIEW_END"
 

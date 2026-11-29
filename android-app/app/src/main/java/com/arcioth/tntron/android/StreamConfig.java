@@ -13,10 +13,20 @@ public final class StreamConfig {
     public static final int[] BITRATES_KBPS = {1500, 2500, 4000, 6000};
     public static final int[] FRAME_RATES = {30, 60};
 
+    public static final int DEST_YOUTUBE = 0;
+    public static final int DEST_CUSTOM = 1;
+
+    /** YouTube Live's primary RTMPS ingest; the stream key is appended as the stream name. */
+    public static final String YOUTUBE_INGEST = "rtmps://a.rtmps.youtube.com/live2";
+
     public static final int AUDIO_SAMPLE_RATE = 44100;
     public static final int AUDIO_CHANNELS = 2;
     public static final int AUDIO_BITRATE = 160 * 1000;
 
+    public int destination = DEST_YOUTUBE;
+    /** YouTube stream key (or a full ingest URL pasted from YouTube Studio). */
+    public String youtubeKey = "";
+    /** Custom destination: server URL plus optional key. */
     public String serverUrl = "";
     public String streamKey = "";
     /** Short side of the frame in pixels; the long side follows 16:9. */
@@ -41,6 +51,10 @@ public final class StreamConfig {
         StreamConfig c = new StreamConfig();
         c.serverUrl = p.getString("stream_url", c.serverUrl);
         c.streamKey = p.getString("stream_key", c.streamKey);
+        c.youtubeKey = p.getString("stream_yt_key", c.youtubeKey);
+        // Settings saved before YouTube support existed keep pointing at their own server.
+        int dest = p.getInt("stream_dest", c.serverUrl.trim().isEmpty() ? DEST_YOUTUBE : DEST_CUSTOM);
+        c.destination = dest == DEST_CUSTOM ? DEST_CUSTOM : DEST_YOUTUBE;
         c.resolution = oneOf(p.getInt("stream_res", c.resolution), RESOLUTIONS, 720);
         c.portrait = p.getBoolean("stream_portrait", c.portrait);
         c.bitrateKbps = oneOf(p.getInt("stream_bitrate", c.bitrateKbps), BITRATES_KBPS, 2500);
@@ -61,6 +75,8 @@ public final class StreamConfig {
         p.edit()
                 .putString("stream_url", serverUrl)
                 .putString("stream_key", streamKey)
+                .putString("stream_yt_key", youtubeKey)
+                .putInt("stream_dest", destination)
                 .putInt("stream_res", resolution)
                 .putBoolean("stream_portrait", portrait)
                 .putInt("stream_bitrate", bitrateKbps)
@@ -109,8 +125,50 @@ public final class StreamConfig {
                 || u.startsWith("srt://") || u.startsWith("udp://");
     }
 
-    /** Server URL joined with the stream key the way RTMP ingest endpoints expect. */
+    public boolean isYoutube() {
+        return destination == DEST_YOUTUBE;
+    }
+
+    /**
+     * Where a YouTube key publishes to. YouTube Studio shows the key and the ingest URL separately;
+     * a full URL pasted into the key field is used as given.
+     */
+    public static String youtubeEndpoint(String key) {
+        String k = key == null ? "" : key.trim();
+        if (isSupportedUrl(k)) return k;
+        while (k.startsWith("/")) k = k.substring(1);
+        return YOUTUBE_INGEST + "/" + k;
+    }
+
+    /** Why the stream cannot be started with these settings, or null when they are usable. */
+    public String validationError() {
+        if (isYoutube()) {
+            String k = youtubeKey == null ? "" : youtubeKey.trim();
+            if (k.isEmpty()) return "Paste your YouTube stream key first";
+            if (k.matches(".*\\s.*")) return "A YouTube stream key has no spaces — paste it again";
+            String lower = k.toLowerCase();
+            if (lower.contains("://") && !lower.startsWith("rtmp://") && !lower.startsWith("rtmps://")) {
+                return "YouTube ingest URLs start with rtmp:// or rtmps://";
+            }
+            return null;
+        }
+        return isSupportedUrl(endpoint()) ? null : "Enter an rtmp://, rtsp:// or srt:// server URL";
+    }
+
+    /**
+     * YouTube's suggested video bitrate range for the selected resolution and frame rate, in kbps
+     * ({min, max}), from its live encoder settings guidelines for H.264.
+     */
+    public int[] youtubeSuggestedKbps() {
+        boolean high = fps > 30;
+        if (resolution >= 1080) return high ? new int[]{4500, 9000} : new int[]{3000, 6000};
+        if (resolution >= 720) return high ? new int[]{2250, 6000} : new int[]{1500, 4000};
+        return new int[]{500, 2000};
+    }
+
+    /** The publish URL: YouTube's ingest for a YouTube key, otherwise the server URL joined with the key. */
     public String endpoint() {
+        if (isYoutube()) return youtubeEndpoint(youtubeKey);
         String url = serverUrl == null ? "" : serverUrl.trim();
         String key = streamKey == null ? "" : streamKey.trim();
         if (key.isEmpty()) return url;

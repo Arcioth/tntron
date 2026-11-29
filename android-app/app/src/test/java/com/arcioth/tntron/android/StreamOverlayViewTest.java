@@ -173,13 +173,25 @@ public class StreamOverlayViewTest {
 
         File dir = new File("build/overlay-preview");
         assertTrue(dir.isDirectory() || dir.mkdirs());
-        save(render(W, H, layers(true, true, true, true, false)), new File(dir, "portrait-bottom.png"));
-        save(render(H, W, layers(true, true, true, true, false)), new File(dir, "landscape-bottom.png"));
-        save(render(H, W, layers(true, true, true, true, true)), new File(dir, "landscape-top.png"));
+        Bitmap portrait = save(render(W, H, layers(true, true, true, true, false)), new File(dir, "portrait-bottom.png"));
+        Bitmap landscape = save(render(H, W, layers(true, true, true, true, false)), new File(dir, "landscape-bottom.png"));
+        Bitmap landscapeTop = save(render(H, W, layers(true, true, true, true, true)), new File(dir, "landscape-top.png"));
+
+        // One small sheet with all three, quick to look at.
+        Bitmap sheet = Bitmap.createBitmap(270 + 8 + 480, 480, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sheet);
+        canvas.drawColor(Color.BLACK);
+        Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(portrait, null, new android.graphics.Rect(0, 0, 270, 480), smooth);
+        canvas.drawBitmap(landscape, null, new android.graphics.Rect(278, 0, 758, 270), smooth);
+        canvas.drawBitmap(landscapeTop, null, new android.graphics.Rect(278, 278, 758, 480), smooth);
+        try (FileOutputStream stream = new FileOutputStream(new File(dir, "contact-sheet.jpg"))) {
+            assertTrue(sheet.compress(Bitmap.CompressFormat.JPEG, 60, stream));
+        }
     }
 
     /** Saves the overlay over a stand-in for the captured screen, since the overlay itself is transparent. */
-    private static void save(Bitmap overlay, File file) throws Exception {
+    private static Bitmap save(Bitmap overlay, File file) throws Exception {
         Bitmap out = Bitmap.createBitmap(overlay.getWidth(), overlay.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         Paint paint = new Paint();
@@ -190,5 +202,6 @@ public class StreamOverlayViewTest {
             assertTrue(out.compress(Bitmap.CompressFormat.PNG, 100, stream));
         }
         assertTrue(file.length() > 0);
+        return out;
     }
 }

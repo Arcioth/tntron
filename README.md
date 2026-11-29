@@ -38,7 +38,7 @@
   - Full in-game Fabric 26.2 control center (`F8` / `/tntron`), real-time 16-band spectrum & cover art HUD (`F10`), synced karaoke lyrics, DSP/EQ/pitch/A-B loop/sleep timer, library & queue browser, theme & extension switcher, beat-reactive effects, auto-mute MC music, and bidirectional game-reactive rules via the bundled [`minecraft-link`](extensions/minecraft-link) extension (`127.0.0.1:26262` TCP + Unix socket IPC). See [`minecraft-mod/README.md`](minecraft-mod/README.md).
 - **Android Companion App & `android-link` Extension**:
   - Native Android APK ([`android-app/`](android-app/README.md)) for remote playback control, live 16-band spectrum, cover art, lyrics, DSP/EQ, library/queue browsing, PipeWire PC audio output switching, and 1-tap switching between **PC (`tntron`)** and **Android Reverse Bluetooth (A2DP -> PC speakers)** via the bundled [`android-link`](extensions/android-link) extension (BlueZ AVRCP + PipeWire + LAN/USB TCP bridge on port `26263`).
-  - **Screen streaming from the phone** (RootEncoder): stream the Android screen to RTMP / RTSP / SRT with the PC's music mixed into the audio and the now-playing card, synced lyrics, visualizer and reactive effects composited onto the picture inside the app.
+  - **Screen streaming from the phone** (RootEncoder): stream the Android screen to YouTube Live (or any RTMP / RTSP / SRT server) with the PC's music mixed into the audio and the now-playing card, synced lyrics, visualizer and reactive effects composited onto the picture inside the app.
 
 ---
 
