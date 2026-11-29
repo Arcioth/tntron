@@ -48,6 +48,29 @@ jobs:
           chmod +x android-app/gradlew
           ./android-app/gradlew -p android-app testReleaseUnitTest assembleRelease --no-daemon --stacktrace
 
+      - name: Upload overlay preview renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stream-overlay-preview
+          path: android-app/app/build/overlay-preview/*.png
+          if-no-files-found: ignore
+
+      # TEMPORARY: print a small preview into the log so it can be inspected without artifact access.
+      - name: Print overlay preview (temporary)
+        if: always()
+        run: |
+          cd android-app/app/build/overlay-preview || exit 0
+          convert portrait-bottom.png -resize 270x480 p.png
+          convert landscape-bottom.png -resize 480x270 l1.png
+          convert landscape-top.png -resize 480x270 l2.png
+          convert l1.png l2.png -append l.png
+          convert p.png l.png +append -background black -quality 62 preview.jpg
+          echo "PREVIEW_BEGIN"
+          base64 -w 0 preview.jpg
+          echo
+          echo "PREVIEW_END"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
