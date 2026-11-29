@@ -122,7 +122,7 @@ if [ -x "$ROOT_DIR/android-app/gradlew" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d 
     "$ROOT_DIR/android-app/gradlew" -p "$ROOT_DIR/android-app" assembleRelease "${AAPT2_ARGS[@]}" --no-daemon
     APK_SRC="$(find "$ROOT_DIR/android-app/app/build/outputs/apk/release" -maxdepth 1 -name '*.apk' | head -n1)"
     if [ -n "$APK_SRC" ]; then
-      APK_DST="$DIST_DIR/tntron-android-remote-1.0.0.apk"
+      APK_DST="$DIST_DIR/tntron-android-remote-1.1.0.apk"
       cp "$APK_SRC" "$APK_DST"
       (cd "$DIST_DIR" && sha256sum "$(basename "$APK_DST")" > "$(basename "$APK_DST").sha256")
     fi

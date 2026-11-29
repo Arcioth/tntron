@@ -11,6 +11,10 @@ Native Android companion app for **tntron** (Android 8.0+ / API 26+).
   - 1-tap switch between **PC (`tntron`)** and **Android (Reverse Bluetooth A2DP)** audio sources.
   - Switch PC audio output sinks (speakers, headphones, Bluetooth earbuds) via PipeWire.
   - Connect/disconnect PC Bluetooth devices, trigger **Stream Phone -> PC (A2DP)**, control reverse-BT stream volume, and control Android AVRCP playback.
+- **Screen Stream** (built on [RootEncoder](https://github.com/pedroSG94/RootEncoder)):
+  - Streams the phone's screen to any **RTMP / RTMPS / RTSP / SRT** endpoint (Twitch, YouTube, MediaMTX, OBS ingest, ...) from a foreground service, so it keeps going while you switch to a game or another app.
+  - **Same music in the stream**: what `tntron` is playing on the PC is relayed to the phone and mixed into the stream's audio track, alone or together with the phone's internal audio and/or microphone.
+  - **On-stream overlay, composited in the app** (no OBS needed): now-playing card with cover art and progress, live synced lyrics (with translation and the upcoming line), spectrum visualizer following the host's EQ style (`bars`, `mirrored`, `wave`, `minimal`), and bass-reactive glow / hue loop in your active theme colours. Each layer can be toggled live while streaming; a preview of the overlay is shown in the **Stream** tab.
 - **Connect, Themes & Extensions**:
   - **Bluetooth Link (RFCOMM Ch 22)**: Connect directly to your paired PC over Bluetooth — no Wi-Fi, IP address, or firewall port opening needed.
   - **Live Host UI Sync**: Automatically mirrors your PC's active **tntron** theme palette (built-in & extension themes) and `ButtonPackConfig` (per-corner rounding, cyberpunk corner cuts, gradients, outlines, and glow).
@@ -28,6 +32,19 @@ Native Android companion app for **tntron** (Android 8.0+ / API 26+).
 2. In **tntron Remote** -> **Connect**, enter your PC IP, port (`26263`), and PIN (if set), and tap **Connect TCP**.
    - **USB alternative**: connect via USB and run `adb reverse tcp:26263 tcp:26263` on your PC, then tap **USB (127.0.0.1)** in the app.
 
+## Streaming Your Screen
+
+1. Open the **Stream** tab, enter your ingest **Server URL** (for example `rtmp://live.twitch.tv/app`) and **Stream key**. For SRT or RTSP put the full address in the URL field and leave the key empty.
+2. Pick what goes into the picture (**Now Playing**, **Lyrics**, **Visualizer**, **Reactive FX**, top or bottom) and into the sound (**PC music**, **Device audio**: internal, mic, or both).
+3. Tap **Start Screen Stream** and accept Android's screen-capture prompt. Stop from the app or from the notification.
+
+Notes:
+
+- **PC music** is pulled from the host over the Wi-Fi/USB TCP link (port `26263`), even when the remote itself is linked over Bluetooth, so phone and PC must be on the same network (or connected through `adb reverse`). It carries everything the PC's default output is playing, captured with `parec` (PulseAudio / `pipewire-pulse`, the same package that provides `pactl`). The PC must run a `tntron` build that includes the `audio_stream` command.
+- **Internal audio** needs Android 10+ and only captures apps that allow playback capture. Internal audio and microphone both require the audio-recording permission.
+- Android grants screen capture one stream at a time: every start shows the system prompt again.
+- Video settings (orientation, 480p/720p/1080p, bitrate, 30/60 fps) apply to the next stream; overlay layers and the PC music level apply immediately.
+
 ## Building from Source
 
 ```bash
@@ -36,3 +53,5 @@ cd android-app
 ```
 
 Output APK: `android-app/app/build/outputs/apk/release/app-release.apk`
+
+RootEncoder is resolved from [JitPack](https://jitpack.io) (`com.github.pedroSG94.RootEncoder:library`), so the build needs access to `jitpack.io` in addition to Google's and Maven Central's repositories. Every push that touches `android-app/` is also built by the **Android APK** GitHub Actions workflow, which uploads the APK as a workflow artifact.

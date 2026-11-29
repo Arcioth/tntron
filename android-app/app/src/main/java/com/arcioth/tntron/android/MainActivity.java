@@ -4,18 +4,19 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
-import android.util.Base64;
+import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -30,6 +31,9 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
@@ -42,17 +46,25 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
-public final class MainActivity extends AppCompatActivity implements TntronRemoteClient.Listener {
+public final class MainActivity extends AppCompatActivity
+        implements LinkHub.Listener, StreamService.StatusListener {
     private static final String PREFS = "tntron_remote_prefs";
     private static final int REQ_BT_PERMS = 2626;
+    private static final int REQ_STREAM_PERMS = 2627;
+    private static final int TAB_CONNECT = 4;
+    private static final int TAB_STREAM = 5;
+    /** Bottom-nav order; tab indices stay stable so Connect keeps its slot at the end. */
+    private static final int[] NAV_ORDER = {0, 1, 2, 3, TAB_STREAM, TAB_CONNECT};
 
+    private LinkHub hub;
     private TntronRemoteClient client;
     private SharedPreferences prefs;
 
     private HostUiStyle uiStyle = new HostUiStyle();
     private String lastStyleFingerprint = "";
-    private int activeTab = 0; // 0=Player, 1=DSP, 2=Library, 3=Audio/BT, 4=Connect
+    private int activeTab = 0; // 0=Player, 1=DSP, 2=Library, 3=Audio/BT, 4=Connect, 5=Stream
     private int libMode = 0;   // 0=Tracks, 1=Folders, 2=Queue
 
     private JSONObject lastStatus = new JSONObject();
@@ -61,7 +73,6 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
     private JSONArray lastThemes = new JSONArray();
     private JSONArray lastExtensions = new JSONArray();
 
-    private String lastCoverTrackPath = "";
     private Bitmap coverBitmap;
     private boolean userSeeking = false;
     private boolean userVolDragging = false;
@@ -84,8 +95,8 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
     private TextView headerBrand;
     private TextView headerThemeBadge;
     private TextView headerStatusPill;
-    private final Button[] navButtons = new Button[5];
-    private final View[] tabPages = new View[5];
+    private final Button[] navButtons = new Button[6];
+    private final View[] tabPages = new View[6];
 
     // Tab 0: Player
     private ImageView coverView;
@@ -137,11 +148,30 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
     private LinearLayout themesContainer;
     private LinearLayout extensionsContainer;
 
+    // Tab 5: Screen stream
+    private StreamConfig streamConfig = new StreamConfig();
+    private TextView streamStatusView;
+    private TextView streamDetailView;
+    private EditText streamUrlInput;
+    private EditText streamKeyInput;
+    private Button streamToggleBtn;
+    private TextView musicVolLabel;
+    private StreamOverlayView overlayPreview;
+    /** Buttons whose highlight follows a setting (choices and toggles) rather than a fixed role. */
+    private final List<StateBtn> stateBtns = new ArrayList<>();
+
+    private final ActivityResultLauncher<Intent> projectionLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), this::onProjectionResult);
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        client = new TntronRemoteClient(this);
+        hub = LinkHub.get();
+        client = hub.getClient();
+        streamConfig = StreamConfig.load(prefs);
+        hub.setOverlayOptions(streamConfig.overlayOptions());
+        hub.setHostMusicVolumePercent(streamConfig.hostMusicVolume);
 
         rootLayout = new LinearLayout(this);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
@@ -156,7 +186,8 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
         tabPages[1] = buildDspTab();
         tabPages[2] = buildLibraryTab();
         tabPages[3] = buildAudioBtTab();
-        tabPages[4] = buildConnectTab();
+        tabPages[TAB_CONNECT] = buildConnectTab();
+        tabPages[TAB_STREAM] = buildStreamTab();
         for (View page : tabPages) {
             content.addView(page, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -179,6 +210,14 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
 
         ensureBluetoothPermissionAndRefresh();
 
+        // The link outlives the activity while a stream is running; replay its state instead of redialling.
+        hub.addListener(this);
+        StreamService.setStatusListener(this);
+        renderStreamStatus(StreamService.getStatus());
+
+        if (client.isActive()) {
+            return;
+        }
         if ("bt".equals(savedMode) && !savedBtMac.isEmpty() && hasBluetoothConnectPermission()) {
             client.connectBluetooth(savedBtMac, savedBtName);
         } else if ("tcp".equals(savedMode)) {
@@ -191,7 +230,10 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (client != null) client.shutdown();
+        hub.removeListener(this);
+        StreamService.clearStatusListener(this);
+        // A running stream still needs live host status for its overlay.
+        if (isFinishing() && !StreamService.isActive()) hub.shutdownLink();
     }
 
     private float density() {
@@ -221,6 +263,13 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STREAM_PERMS) {
+            if (streamConfig.deviceAudio != StreamConfig.DEVICE_AUDIO_OFF && !hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                Toast.makeText(this, "Audio permission denied — streaming without device audio", Toast.LENGTH_LONG).show();
+            }
+            launchProjectionConsent();
+            return;
+        }
         if (requestCode == REQ_BT_PERMS) {
             refreshPairedBluetoothDevices();
             if (hasBluetoothConnectPermission() && !client.isConnected()) {
@@ -416,6 +465,8 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
             et.setHintTextColor(s.muted);
         }
         for (SeekBar sb : trackedSeekBars) styleSeekBar(sb);
+        restyleStateBtns();
+        if (streamStatusView != null) renderStreamStatus(StreamService.getStatus());
 
         if (spectrumView != null) spectrumView.setSurfaceColor(s.surface);
         if (coverView != null) coverView.setBackground(roundedBg(s.surface, strokeCol, 16));
@@ -478,7 +529,7 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
         headerStatusPill.setTextColor(0xFFF87171);
         headerStatusPill.setTextSize(11f);
         headerStatusPill.setPadding(dp(10), dp(5), dp(10), dp(5));
-        headerStatusPill.setOnClickListener(v -> selectTab(4));
+        headerStatusPill.setOnClickListener(v -> selectTab(TAB_CONNECT));
         headerBar.addView(headerStatusPill);
         return headerBar;
     }
@@ -487,12 +538,13 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
         bottomNav = new LinearLayout(this);
         bottomNav.setOrientation(LinearLayout.HORIZONTAL);
         bottomNav.setPadding(dp(4), dp(6), dp(4), dp(8));
-        String[] labels = {"Player", "DSP", "Library", "Audio/BT", "Connect"};
-        for (int i = 0; i < 5; i++) {
-            final int idx = i;
-            Button b = makeDynamicBtn(labels[i], false, v -> selectTab(idx));
-            b.setTextSize(11f);
-            navButtons[i] = b;
+        String[] labels = {"Player", "DSP", "Library", "Audio/BT", "Connect", "Stream"};
+        for (int idx : NAV_ORDER) {
+            Button b = makeDynamicBtn(labels[idx], false, v -> selectTab(idx));
+            b.setTextSize(10.5f);
+            b.setMaxLines(1);
+            b.setPadding(dp(2), dp(6), dp(2), dp(6));
+            navButtons[idx] = b;
             addWeightedBtn(bottomNav, b, 1f);
         }
         return bottomNav;
@@ -506,7 +558,8 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
         updateNavHighlight();
         if (idx == 2) refreshLibrary();
         else if (idx == 3) refreshAndroidStatus();
-        else if (idx == 4) {
+        else if (idx == TAB_STREAM) renderStreamStatus(StreamService.getStatus());
+        else if (idx == TAB_CONNECT) {
             refreshPairedBluetoothDevices();
             refreshThemes();
             refreshExtensions();
@@ -971,6 +1024,310 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
         return sv;
     }
 
+    private View buildStreamTab() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(14), dp(12), dp(14), dp(14));
+        sv.addView(col);
+
+        // Go live
+        LinearLayout liveCard = makeCard();
+        liveCard.addView(makeSectionHeading("Screen Stream (RootEncoder)"));
+        streamStatusView = new TextView(this);
+        streamStatusView.setText("Not streaming");
+        streamStatusView.setTextSize(15f);
+        streamStatusView.setTypeface(Typeface.DEFAULT_BOLD);
+        liveCard.addView(streamStatusView);
+
+        streamDetailView = new TextView(this);
+        streamDetailView.setTextSize(12f);
+        streamDetailView.setPadding(0, dp(2), 0, dp(8));
+        trackedMutedTexts.add(streamDetailView);
+        liveCard.addView(streamDetailView);
+
+        streamUrlInput = makeInput("Server URL (rtmp://, rtsp:// or srt://)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        streamUrlInput.setText(streamConfig.serverUrl);
+        liveCard.addView(streamUrlInput);
+
+        streamKeyInput = makeInput("Stream key (optional)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        // Keep the key masked: this screen may itself be on stream.
+        streamKeyInput.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        streamKeyInput.setText(streamConfig.streamKey);
+        liveCard.addView(streamKeyInput);
+
+        streamToggleBtn = makeBtn("▶ Start Screen Stream", true, v -> onStreamToggle());
+        liveCard.addView(streamToggleBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.addView(liveCard);
+
+        // Overlay
+        LinearLayout overlayCard = makeCard();
+        overlayCard.addView(makeSectionHeading("On-Stream Overlay (Live)"));
+        overlayPreview = new StreamOverlayView(this, true);
+        LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pvLp.gravity = Gravity.CENTER_HORIZONTAL;
+        pvLp.bottomMargin = dp(8);
+        overlayCard.addView(overlayPreview, pvLp);
+        applyPreviewShape();
+
+        LinearLayout ovRow1 = makeRow();
+        addWeightedBtn(ovRow1, makeStateBtn("Now Playing", () -> streamConfig.overlayNowPlaying,
+                () -> streamConfig.overlayNowPlaying = !streamConfig.overlayNowPlaying), 1f);
+        addWeightedBtn(ovRow1, makeStateBtn("Lyrics", () -> streamConfig.overlayLyrics,
+                () -> streamConfig.overlayLyrics = !streamConfig.overlayLyrics), 1f);
+        overlayCard.addView(ovRow1);
+        LinearLayout ovRow2 = makeRow();
+        addWeightedBtn(ovRow2, makeStateBtn("Visualizer", () -> streamConfig.overlayVisualizer,
+                () -> streamConfig.overlayVisualizer = !streamConfig.overlayVisualizer), 1f);
+        addWeightedBtn(ovRow2, makeStateBtn("Reactive FX", () -> streamConfig.overlayReactive,
+                () -> streamConfig.overlayReactive = !streamConfig.overlayReactive), 1f);
+        overlayCard.addView(ovRow2);
+        addChoiceRow(overlayCard, "Position", new String[]{"Bottom", "Top"},
+                () -> streamConfig.overlayTop ? 1 : 0, i -> streamConfig.overlayTop = i == 1);
+        col.addView(overlayCard);
+
+        // Audio
+        LinearLayout audioCard = makeCard();
+        audioCard.addView(makeSectionHeading("Stream Audio"));
+        addChoiceRow(audioCard, "PC music (what tntron is playing)", new String[]{"In stream", "Off"},
+                () -> streamConfig.hostMusic ? 0 : 1, i -> streamConfig.hostMusic = i == 0);
+
+        musicVolLabel = new TextView(this);
+        musicVolLabel.setText("PC music volume: " + streamConfig.hostMusicVolume + "%");
+        musicVolLabel.setTextSize(12f);
+        musicVolLabel.setPadding(0, dp(6), 0, 0);
+        trackedMutedTexts.add(musicVolLabel);
+        audioCard.addView(musicVolLabel);
+        SeekBar musicVolBar = new SeekBar(this);
+        musicVolBar.setMax(150);
+        musicVolBar.setProgress(streamConfig.hostMusicVolume);
+        trackedSeekBars.add(musicVolBar);
+        musicVolBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
+                if (!fromUser) return;
+                musicVolLabel.setText("PC music volume: " + p + "%");
+                streamConfig.hostMusicVolume = p;
+                hub.setHostMusicVolumePercent(p);
+            }
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) { streamConfig.save(prefs); }
+        });
+        audioCard.addView(musicVolBar);
+
+        addChoiceRow(audioCard, "Device audio", new String[]{"Off", "Internal", "Mic", "Both"},
+                () -> streamConfig.deviceAudio, i -> streamConfig.deviceAudio = i);
+        TextView audioNote = makeMutedLabel("PC music reaches the phone over Wi-Fi or USB, even when the remote "
+                + "is linked by Bluetooth. Internal audio needs Android 10+ and only hears apps that allow capture.");
+        trackedMutedTexts.add(audioNote);
+        audioCard.addView(audioNote);
+        col.addView(audioCard);
+
+        // Video
+        LinearLayout videoCard = makeCard();
+        videoCard.addView(makeSectionHeading("Video (Applies To The Next Stream)"));
+        addChoiceRow(videoCard, "Orientation", new String[]{"Portrait", "Landscape"},
+                () -> streamConfig.portrait ? 0 : 1, i -> {
+                    streamConfig.portrait = i == 0;
+                    applyPreviewShape();
+                });
+        addChoiceRow(videoCard, "Resolution", new String[]{"480p", "720p", "1080p"},
+                () -> indexOf(StreamConfig.RESOLUTIONS, streamConfig.resolution),
+                i -> streamConfig.resolution = StreamConfig.RESOLUTIONS[i]);
+        addChoiceRow(videoCard, "Bitrate", new String[]{"1.5 Mbps", "2.5 Mbps", "4 Mbps", "6 Mbps"},
+                () -> indexOf(StreamConfig.BITRATES_KBPS, streamConfig.bitrateKbps),
+                i -> streamConfig.bitrateKbps = StreamConfig.BITRATES_KBPS[i]);
+        addChoiceRow(videoCard, "Frame rate", new String[]{"30 fps", "60 fps"},
+                () -> indexOf(StreamConfig.FRAME_RATES, streamConfig.fps),
+                i -> streamConfig.fps = StreamConfig.FRAME_RATES[i]);
+        col.addView(videoCard);
+
+        return sv;
+    }
+
+    private static int indexOf(int[] values, int value) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == value) return i;
+        }
+        return -1;
+    }
+
+    private static final class StateBtn {
+        final Button button;
+        final BooleanSupplier isOn;
+
+        StateBtn(Button button, BooleanSupplier isOn) {
+            this.button = button;
+            this.isOn = isOn;
+        }
+    }
+
+    private interface IntGetter {
+        int get();
+    }
+
+    private interface IntSetter {
+        void set(int value);
+    }
+
+    /** A button highlighted while {@code isOn} holds; tapping it runs {@code onTap} and persists the stream settings. */
+    private Button makeStateBtn(String label, BooleanSupplier isOn, Runnable onTap) {
+        Button b = makeDynamicBtn(label, isOn.getAsBoolean(), v -> {
+            onTap.run();
+            onStreamSettingChanged();
+        });
+        b.setTextSize(12f);
+        stateBtns.add(new StateBtn(b, isOn));
+        return b;
+    }
+
+    private void addChoiceRow(LinearLayout card, String label, String[] options, IntGetter selected, IntSetter onSelect) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(12f);
+        tv.setPadding(0, dp(6), 0, 0);
+        trackedMutedTexts.add(tv);
+        card.addView(tv);
+        LinearLayout row = makeRow();
+        for (int i = 0; i < options.length; i++) {
+            final int idx = i;
+            addWeightedBtn(row, makeStateBtn(options[i], () -> selected.get() == idx, () -> onSelect.set(idx)), 1f);
+        }
+        card.addView(row);
+    }
+
+    private void restyleStateBtns() {
+        for (StateBtn sb : stateBtns) styleButton(sb.button, sb.isOn.getAsBoolean());
+    }
+
+    /** Persists the stream settings and pushes the ones that apply live (overlay layers, music level). */
+    private void onStreamSettingChanged() {
+        readStreamInputs();
+        streamConfig.save(prefs);
+        hub.setOverlayOptions(streamConfig.overlayOptions());
+        hub.setHostMusicVolumePercent(streamConfig.hostMusicVolume);
+        restyleStateBtns();
+    }
+
+    private void readStreamInputs() {
+        if (streamUrlInput != null) streamConfig.serverUrl = streamUrlInput.getText().toString().trim();
+        if (streamKeyInput != null) streamConfig.streamKey = streamKeyInput.getText().toString().trim();
+    }
+
+    private void applyPreviewShape() {
+        if (overlayPreview == null) return;
+        if (streamConfig.portrait) overlayPreview.setPreviewShape(9f / 16f, dp(340));
+        else overlayPreview.setPreviewShape(16f / 9f, dp(340));
+    }
+
+    private boolean hasPermission(String permission) {
+        return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void onStreamToggle() {
+        if (StreamService.isActive()) {
+            StreamService.requestStop(this);
+            return;
+        }
+        readStreamInputs();
+        streamConfig.save(prefs);
+        if (!StreamConfig.isSupportedUrl(streamConfig.endpoint())) {
+            Toast.makeText(this, "Enter an rtmp://, rtsp:// or srt:// server URL", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        List<String> needed = new ArrayList<>();
+        if (streamConfig.deviceAudio != StreamConfig.DEVICE_AUDIO_OFF && !hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (!needed.isEmpty()) {
+            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), REQ_STREAM_PERMS);
+            return;
+        }
+        launchProjectionConsent();
+    }
+
+    /** Shows Android's own "start recording or casting?" dialog; the stream starts once it is accepted. */
+    private void launchProjectionConsent() {
+        MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
+        if (manager == null) {
+            Toast.makeText(this, "Screen capture is not available on this device", Toast.LENGTH_LONG).show();
+            return;
+        }
+        projectionLauncher.launch(manager.createScreenCaptureIntent());
+    }
+
+    private void onProjectionResult(ActivityResult result) {
+        if (result.getResultCode() != RESULT_OK || result.getData() == null) {
+            Toast.makeText(this, "Screen capture was not allowed", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent start = new Intent(this, StreamService.class)
+                .setAction(StreamService.ACTION_START)
+                .putExtra(StreamService.EXTRA_RESULT_CODE, result.getResultCode())
+                .putExtra(StreamService.EXTRA_RESULT_DATA, result.getData());
+        ContextCompat.startForegroundService(this, start);
+    }
+
+    @Override
+    public void onStreamStatus(StreamService.Status status) {
+        renderStreamStatus(status);
+        if (status.state == StreamService.State.FAILED && !status.message.isEmpty()) {
+            Toast.makeText(this, status.message, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void renderStreamStatus(StreamService.Status status) {
+        if (streamStatusView == null) return;
+        boolean active = status.isActive();
+        String headline;
+        int color = uiStyle.text;
+        switch (status.state) {
+            case LIVE:
+                headline = "● Live";
+                color = uiStyle.accent;
+                break;
+            case FAILED:
+                headline = status.message.isEmpty() ? "Stream failed" : status.message;
+                color = 0xFFF87171;
+                break;
+            case IDLE:
+                headline = status.message.isEmpty() ? "Not streaming" : status.message;
+                break;
+            default:
+                headline = status.message;
+                break;
+        }
+        streamStatusView.setText(headline);
+        streamStatusView.setTextColor(color);
+
+        StringBuilder detail = new StringBuilder();
+        if (active) {
+            if (status.bitrateKbps > 0) detail.append(status.bitrateKbps).append(" kbps");
+            if (status.fps > 0) {
+                if (detail.length() > 0) detail.append(" · ");
+                detail.append(status.fps).append(" fps");
+            }
+            if (!status.music.isEmpty()) {
+                if (detail.length() > 0) detail.append('\n');
+                detail.append(status.music);
+            }
+            if (detail.length() == 0) detail.append("Keep this notification's Stop action handy while you switch apps.");
+        } else {
+            detail.append("Streams your screen with tntron's music, lyrics, visualizer and reactive glow composited in.");
+        }
+        streamDetailView.setText(detail.toString());
+        streamToggleBtn.setText(active ? "■ Stop Stream" : "▶ Start Screen Stream");
+        if (streamUrlInput != null) streamUrlInput.setEnabled(!active);
+        if (streamKeyInput != null) streamKeyInput.setEnabled(!active);
+    }
+
     private EditText makeInput(String hint, int inputType) {
         EditText et = new EditText(this);
         et.setHint(hint);
@@ -1029,7 +1386,6 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
         String title = st.optString("title", "No Active Track");
         String artist = st.optString("artist", "");
         String album = st.optString("album", "");
-        String trackPath = st.optString("track_path", "");
 
         titleView.setText(title.isEmpty() ? "No Active Track" : title);
         artistView.setText(artist.isEmpty() ? "tntron" : (album.isEmpty() ? artist : artist + " · " + album));
@@ -1106,30 +1462,13 @@ public final class MainActivity extends AppCompatActivity implements TntronRemot
         sleepLabel.setText(st.isNull("sleep_remaining_sec")
                 ? "Sleep Timer: Off"
                 : ("Sleep Timer: " + ThemeColors.formatTime(st.optDouble("sleep_remaining_sec")) + " left"));
+    }
 
-        if (!trackPath.equals(lastCoverTrackPath)) {
-            lastCoverTrackPath = trackPath;
-            if (!trackPath.isEmpty()) {
-                client.sendWith("get_cover", null, resp -> {
-                    if (resp != null && !resp.isNull("cover_base64")) {
-                        String b64 = resp.optString("cover_base64", "");
-                        if (!b64.isEmpty()) {
-                            try {
-                                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
-                                coverBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                                if (coverBitmap != null) {
-                                    coverView.setImageBitmap(coverBitmap);
-                                    return;
-                                }
-                            } catch (Exception ignored) {}
-                        }
-                    }
-                    coverView.setImageResource(R.mipmap.ic_launcher);
-                });
-            } else {
-                coverView.setImageResource(R.mipmap.ic_launcher);
-            }
-        }
+    @Override
+    public void onCoverChanged(Bitmap cover) {
+        coverBitmap = cover;
+        if (cover != null) coverView.setImageBitmap(cover);
+        else coverView.setImageResource(R.mipmap.ic_launcher);
     }
 
     private void sendSeekDelta(long delta) {

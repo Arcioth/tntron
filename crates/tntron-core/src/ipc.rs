@@ -7,7 +7,9 @@ use std::sync::{Arc, RwLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::unix::AsyncFd;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
+use tokio::io::{
+    AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, Lines, ReadBuf,
+};
 use tokio::net::{TcpListener, UnixListener};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -837,6 +839,14 @@ pub enum IpcCommand {
     BtStreamMute { muted: bool },
     Status,
     Subscribe,
+    /// Turns the connection into a raw PCM relay of what the PC is playing (see
+    /// [`stream_host_audio`]). Only served on the TCP / Unix-socket links.
+    AudioStream {
+        #[serde(default)]
+        rate: Option<u32>,
+        #[serde(default)]
+        channels: Option<u8>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1379,6 +1389,20 @@ async fn handle_multiplexed_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     continue;
                 };
 
+                if matches!(req, IpcCommand::AudioStream { .. }) {
+                    // Raw PCM would starve the JSON link on RFCOMM; the app opens a TCP socket instead.
+                    send_response(
+                        &mut write_half,
+                        &IpcResponse {
+                            ok: false,
+                            error: Some("audio_stream needs the Wi-Fi/USB TCP link".into()),
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                    continue;
+                }
+
                 if matches!(req, IpcCommand::Subscribe | IpcCommand::Auth { .. }) {
                     let st = status_rx.borrow().clone();
                     send_response(
@@ -1438,6 +1462,92 @@ async fn handle_multiplexed_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
             }
         }
     }
+    Ok(())
+}
+
+/// PulseAudio / pipewire-pulse recorder used to tap the PC's audio output (ships next to `pactl`).
+const HOST_AUDIO_CAPTURE_PROGRAM: &str = "parec";
+
+/// Relays what the PC is playing — the monitor of the default PipeWire/PulseAudio sink — to the
+/// client as raw interleaved little-endian s16 PCM, so the Android companion can mix the same
+/// music into its screen stream.
+///
+/// Replies with one JSON line (`message` = `pcm_s16le;rate=<hz>;channels=<n>`), then the socket
+/// carries only PCM until either side closes it.
+async fn stream_host_audio<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
+    capture_program: &str,
+    lines: &mut Lines<BufReader<R>>,
+    write_half: &mut W,
+    rate: Option<u32>,
+    channels: Option<u8>,
+) -> anyhow::Result<()> {
+    let rate = rate.unwrap_or(44_100).clamp(8_000, 48_000);
+    let channels = channels.unwrap_or(2).clamp(1, 2);
+
+    let spawned = tokio::process::Command::new(capture_program)
+        .arg("--device=@DEFAULT_MONITOR@")
+        .arg("--format=s16le")
+        .arg(format!("--rate={rate}"))
+        .arg(format!("--channels={channels}"))
+        .arg("--raw")
+        .arg("--latency-msec=30")
+        .arg("--client-name=tntron-android-relay")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn();
+    let mut child = match spawned {
+        Ok(child) => child,
+        Err(e) => {
+            send_response(
+                write_half,
+                &IpcResponse {
+                    ok: false,
+                    error: Some(format!("audio capture unavailable ({capture_program}): {e}")),
+                    ..Default::default()
+                },
+            )
+            .await?;
+            return Ok(());
+        }
+    };
+    let Some(mut pcm) = child.stdout.take() else {
+        return Ok(());
+    };
+
+    send_response(
+        write_half,
+        &IpcResponse {
+            ok: true,
+            message: Some(format!("pcm_s16le;rate={rate};channels={channels}")),
+            ..Default::default()
+        },
+    )
+    .await?;
+
+    let mut buf = vec![0u8; 4096];
+    loop {
+        tokio::select! {
+            read = pcm.read(&mut buf) => {
+                match read {
+                    Ok(n) if n > 0 => {
+                        if write_half.write_all(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                    _ => break,
+                }
+            }
+            // The client sends nothing more; EOF or an error here means it went away.
+            line = lines.next_line() => {
+                if !matches!(line, Ok(Some(_))) {
+                    break;
+                }
+            }
+        }
+    }
+    let _ = child.kill().await;
     Ok(())
 }
 
@@ -1519,6 +1629,17 @@ async fn handle_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
             )
             .await?;
             continue;
+        }
+
+        if let IpcCommand::AudioStream { rate, channels } = req {
+            return stream_host_audio(
+                HOST_AUDIO_CAPTURE_PROGRAM,
+                &mut lines,
+                &mut write_half,
+                rate,
+                channels,
+            )
+            .await;
         }
 
         if matches!(req, IpcCommand::Subscribe) {
@@ -1819,6 +1940,59 @@ fn translate_ipc_command(req: IpcCommand, current_track_path: &str) -> Vec<CoreC
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs the relay against `program` and returns everything the client received.
+    async fn run_audio_relay(program: &str, rate: Option<u32>, channels: Option<u8>) -> Vec<u8> {
+        let (client, server) = tokio::io::duplex(64 * 1024);
+        let (srv_read, mut srv_write) = tokio::io::split(server);
+        let program = program.to_string();
+        let relay = tokio::spawn(async move {
+            let mut lines = BufReader::new(srv_read).lines();
+            stream_host_audio(&program, &mut lines, &mut srv_write, rate, channels).await
+        });
+        let (mut cli_read, _cli_write) = tokio::io::split(client);
+        let mut received = Vec::new();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            relay.await.expect("relay task").expect("relay result");
+            cli_read.read_to_end(&mut received).await.expect("read relay output");
+        })
+        .await
+        .expect("relay should finish once the capture program exits");
+        received
+    }
+
+    #[tokio::test]
+    async fn test_audio_stream_relays_capture_output_after_header() {
+        // `echo` stands in for the recorder: it prints the arguments it was given and exits,
+        // so the bytes after the header line are exactly what the relay forwarded.
+        let received = run_audio_relay("echo", Some(96_000), Some(7)).await;
+        let split = received.iter().position(|b| *b == b'\n').expect("header line");
+        let header: IpcResponse = serde_json::from_slice(&received[..split]).expect("header JSON");
+        assert!(header.ok);
+        assert_eq!(header.message.as_deref(), Some("pcm_s16le;rate=48000;channels=2"));
+
+        let payload = String::from_utf8_lossy(&received[split + 1..]).to_string();
+        assert!(payload.contains("--device=@DEFAULT_MONITOR@"), "payload: {payload}");
+        assert!(payload.contains("--format=s16le --rate=48000 --channels=2 --raw"), "payload: {payload}");
+    }
+
+    #[tokio::test]
+    async fn test_audio_stream_reports_missing_capture_program() {
+        let received = run_audio_relay("/nonexistent/tntron-parec", None, None).await;
+        let resp: IpcResponse = serde_json::from_slice(received.trim_ascii_end()).expect("error JSON");
+        assert!(!resp.ok);
+        assert!(resp.error.unwrap_or_default().contains("audio capture unavailable"));
+    }
+
+    #[test]
+    fn test_audio_stream_command_parses_with_and_without_format() {
+        let bare: IpcCommand = serde_json::from_str(r#"{"cmd":"audio_stream"}"#).expect("bare");
+        assert!(matches!(bare, IpcCommand::AudioStream { rate: None, channels: None }));
+        let full: IpcCommand =
+            serde_json::from_str(r#"{"cmd":"audio_stream","rate":44100,"channels":2}"#).expect("full");
+        assert!(matches!(full, IpcCommand::AudioStream { rate: Some(44_100), channels: Some(2) }));
+        assert!(translate_ipc_command(full, "").is_empty());
+    }
 
     #[test]
     fn test_base64_and_ipc_command_roundtrip() {

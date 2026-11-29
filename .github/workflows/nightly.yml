@@ -97,7 +97,7 @@ jobs:
             echo "ERROR: Built Android APK not found" >&2
             exit 1
           fi
-          APK_DST="dist/tntron-android-remote-1.0.0.apk"
+          APK_DST="dist/tntron-android-remote-1.1.0.apk"
           cp "$APK_SRC" "$APK_DST"
           (cd dist && sha256sum "$(basename "$APK_DST")" > "$(basename "$APK_DST").sha256")
           ls -lh "$APK_DST"

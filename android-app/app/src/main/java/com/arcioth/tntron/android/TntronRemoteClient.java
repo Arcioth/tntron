@@ -64,7 +64,7 @@ public final class TntronRemoteClient {
     private final Object btWriteLock = new Object();
     private final ConcurrentLinkedQueue<Consumer<JSONObject>> btPendingCallbacks = new ConcurrentLinkedQueue<>();
 
-    private Thread workerThread;
+    private volatile Thread workerThread;
 
     public TntronRemoteClient(Listener listener) {
         this.listener = listener;
@@ -76,6 +76,19 @@ public final class TntronRemoteClient {
 
     public Mode getMode() {
         return mode;
+    }
+
+    /** True while the reconnect loop is alive, whether or not a link is currently up. */
+    public boolean isActive() {
+        return running;
+    }
+
+    public String getHost() {
+        return host;
+    }
+
+    public int getPort() {
+        return port;
     }
 
     public void connectBluetooth(String mac, String name) {
@@ -96,7 +109,7 @@ public final class TntronRemoteClient {
     private synchronized void restartLoop() {
         generation++;
         stopSocketsOnly();
-        if (!running) {
+        if (!running || workerThread == null) {
             running = true;
             workerThread = new Thread(this::connectionLoop, "tntron-android-link");
             workerThread.setDaemon(true);
@@ -104,11 +117,17 @@ public final class TntronRemoteClient {
         }
     }
 
+    /**
+     * Drops the link and stops reconnecting. The client stays usable: the next
+     * connectBluetooth / configureAndConnect call starts a fresh loop.
+     */
     public synchronized void shutdown() {
         running = false;
         generation++;
         stopSocketsOnly();
-        cmdExecutor.shutdownNow();
+        Thread t = workerThread;
+        workerThread = null;
+        if (t != null) t.interrupt();
     }
 
     private void stopSocketsOnly() {
@@ -146,7 +165,8 @@ public final class TntronRemoteClient {
     }
 
     private void connectionLoop() {
-        while (running) {
+        // A loop retired by shutdown() must not come back to life when a later connect starts a new one.
+        while (running && Thread.currentThread() == workerThread) {
             int myGen = generation;
             if (mode == Mode.BLUETOOTH) {
                 runBluetoothSession(myGen);
@@ -348,7 +368,6 @@ public final class TntronRemoteClient {
     }
 
     public void send(JSONObject payload, Consumer<JSONObject> onDone) {
-        if (cmdExecutor.isShutdown()) return;
         if (mode == Mode.BLUETOOTH) {
             cmdExecutor.submit(() -> {
                 synchronized (btWriteLock) {
