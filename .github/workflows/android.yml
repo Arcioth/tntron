@@ -56,16 +56,6 @@ jobs:
           path: android-app/app/build/overlay-preview/
           if-no-files-found: ignore
 
-      # TEMPORARY: print a small preview into the log so it can be inspected without artifact access.
-      - name: Print overlay preview (temporary)
-        if: always()
-        run: |
-          cd android-app/app/build/overlay-preview || exit 0
-          echo "PREVIEW_BEGIN"
-          base64 -w 0 contact-sheet.jpg
-          echo
-          echo "PREVIEW_END"
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
