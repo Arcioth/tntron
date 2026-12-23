@@ -1,11 +1,14 @@
-name: Android APK
+name: Android
 
-# Builds the tntron Remote companion APK whenever the Android app changes, on any branch,
-# and keeps the result as a downloadable workflow artifact.
+# Builds and tests the tntron APK whenever the app or the code it shares with the PC changes,
+# on any branch, and keeps the result as a downloadable test build.
 on:
   push:
     paths:
       - "android-app/**"
+      - "extensions/**"
+      - "crates/tntron-core/**"
+      - "Cargo.toml"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-apk:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -39,14 +42,29 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-android-
 
+      # Test builds are signed with a throwaway key. Keeping it between runs lets one test build
+      # install over the last one.
+      - name: Keep the test key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-test-key-1
+
       - name: Install Android SDK platform and build tools
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
 
-      - name: Run unit tests and build release APK
+      - name: Run unit tests and build the APK
         run: |
           chmod +x android-app/gradlew
           ./android-app/gradlew -p android-app testReleaseUnitTest assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK after its version
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          mkdir -p dist
+          cp android-app/app/build/outputs/apk/release/*.apk "dist/tntron-${VERSION}-android.apk"
+          ls -lh dist
 
       - name: Upload overlay preview renders
         if: always()
@@ -56,9 +74,9 @@ jobs:
           path: android-app/app/build/overlay-preview/
           if-no-files-found: ignore
 
-      - name: Upload APK
+      - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
-          name: tntron-android-remote
-          path: android-app/app/build/outputs/apk/release/*.apk
+          name: tntron-android-test-build
+          path: dist/*.apk
           if-no-files-found: error
