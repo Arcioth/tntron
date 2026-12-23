@@ -7,6 +7,8 @@ on:
     paths:
       - "android-app/**"
       - "extensions/**"
+      - "crates/tntron-core/**"
+      - "crates/tntron-android/**"
       - ".github/workflows/android-try.yml"
   workflow_dispatch:
 
@@ -42,8 +44,18 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg imagemagick >/dev/null
           android-app/try/music.sh music
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target/x86_64-linux-android/release
+          key: ${{ runner.os }}-try-engine-${{ hashFiles('Cargo.lock', 'crates/tntron-core/**', 'crates/tntron-android/**', 'extensions/**') }}
+          restore-keys: |
+            ${{ runner.os }}-try-engine-
+
       - name: Build the app
         run: |
+          android-app/engine.sh x86_64
           chmod +x android-app/gradlew
           ./android-app/gradlew -p android-app assembleRelease --no-daemon -q
 

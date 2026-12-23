@@ -39,8 +39,7 @@ class MainActivity : ComponentActivity(), Window {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        // The designs for phones are made for an upright screen.
-        if (resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        upright(resources.configuration)
         hub.window = this
         // Without music to show, the first thing to see is the list with its key to allow it.
         if (savedInstanceState == null && hub.state.needsMusic && !hub.state.link.known && hub.state.pages.isEmpty()) hub.state.go("lib")
@@ -62,7 +61,10 @@ class MainActivity : ComponentActivity(), Window {
     override fun onStart() { super.onStart(); hub.seen(true) }
     override fun onStop() { super.onStop(); hub.seen(false) }
     override fun onDestroy() { if (hub.window === this) hub.window = null; super.onDestroy() }
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); hub.wallpaper() }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); upright(newConfig); hub.wallpaper() }
+
+    /** The designs for phones are made for an upright screen. A folding phone is one or the other, depending on how it is held. */
+    private fun upright(c: Configuration) { requestedOrientation = if (c.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
 
     /** The volume keys belong to the player that is on the screen. */
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {

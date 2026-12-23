@@ -813,7 +813,7 @@ impl CoreState {
         }
     }
 
-    fn ext_library_ctx(&self) -> ExtLibraryCtx {
+    fn ext_library_ctx(&self) -> Arc<ExtLibraryCtx> {
         let tracks: Vec<ExtTrackSummary> = self
             .entries
             .iter()
@@ -880,7 +880,7 @@ impl CoreState {
             .iter()
             .map(|t| self.track_to_ext_summary(t))
             .collect();
-        ExtLibraryCtx {
+        Arc::new(ExtLibraryCtx {
             current_dir: self.current_dir.display().to_string(),
             tracks,
             library_tracks,
@@ -892,7 +892,7 @@ impl CoreState {
                 .map(|p| p.display().to_string())
                 .collect(),
             queue,
-        }
+        })
     }
 
     fn dispatch_ext_event(&mut self, event_name: &str, fx: &mut CommandEffects) {

@@ -3860,6 +3860,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tntron-android"
+version = "1.2.0"
+dependencies = [
+ "jni-sys 0.3.1",
+ "serde",
+ "serde_json",
+ "tntron-core",
+]
+
+[[package]]
 name = "tntron-core"
 version = "1.2.0"
 dependencies = [

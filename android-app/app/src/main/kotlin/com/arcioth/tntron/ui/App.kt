@@ -51,7 +51,8 @@ fun App(state: AppState, actions: Actions, edges: Edges = Edges(), night: Boolea
                 SideEffect { state.tablet = maxOf(maxWidth, maxHeight) >= 700.dp && minOf(maxWidth, maxHeight) >= 560.dp && wide }
                 val layout = if (wide) design.tablet else design.phone
                 val bright = ink.p.light
-                val behind = if (layout.page(state.page)?.edge == true) cover(state.now.song) else null
+                // Pixel leaves the ground free up there; only single squares fly past the clock.
+                val behind = if (layout.page(state.page)?.edge == true && skin.family != "pixel") cover(state.now.song) else null
                 // The Cover design darkens its picture there.
                 val top = if (behind == null) bright else if (skin.tone == "stage") bright else brightTop(behind)
                 LaunchedEffect(top, bright) { bars(top, bright) }

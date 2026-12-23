@@ -103,23 +103,45 @@ def swipe_up():
     time.sleep(0.7)
 
 
+def swipe_down():
+    w, h = size()
+    sh(f"input swipe {w // 2} {int(h * .36)} {w // 2} {int(h * .8)} 120")
+    time.sleep(0.7)
+
+
+def words(all=None):
+    return " | ".join(sorted({n["text"] or n["content-desc"] for n in (nodes() if all is None else all)} - {""}))[:500]
+
+
+def front():
+    """Brings the app back when a step has left it."""
+    if PKG not in sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"):
+        start()
+
+
 def page(name):
     """Goes to one of the pages in the bar at the bottom, closing what is open on the way."""
-    for _ in range(5):
+    front()
+    for _ in range(4):
         if tap(name, last=True, need=False):
             return True
         sh("input keyevent BACK")
         time.sleep(0.6)
-    return check(f"the page '{name}' can be reached", False)
+        front()
+    return check(f"the page '{name}' can be reached", False, words())
 
 
 def open_from(where, name):
+    """Opens an entry of a page, which may still be scrolled to where it was left."""
     page(where)
+    if tap(name, need=False):
+        return True
+    swipe_down(); swipe_down()
     for _ in range(4):
         if tap(name, need=False):
             return True
         swipe_up()
-    return check(f"'{name}' is on the page {where}", False, " | ".join(sorted({n["text"] or n["content-desc"] for n in nodes()} - {""}))[:500])
+    return check(f"'{name}' is on the page {where}", False, words())
 
 
 def media(key, wait=2.0):
@@ -156,7 +178,8 @@ if "play" in PARTS:
     check("a song plays", a["playing"] and b["playing"], f"{b['what']}, {a['at']} ms, then {b['at']} ms")
     media("pause"); page("Song"); shot("paused"); media("play", 6); shot("playing"); time.sleep(3); shot("playing-later")
     names = []
-    for k in range(3):
+    names.append(session()["what"])
+    for k in range(2):
         media("next", 3.5); c = session(); names.append(c["what"]); check("the next song plays", c["playing"], c["what"]); shot(f"next-{k + 1}")
     check("three different songs came", len(set(names)) == 3, " / ".join(names))
     sh("cmd statusbar expand-notifications"); time.sleep(2); shot("notification"); sh("cmd statusbar collapse"); time.sleep(1)
@@ -166,7 +189,7 @@ if "pages" in PARTS:
     media("pause")
     page("Sound"); shot("sound"); swipe_up(); shot("sound-2")
     page("Setup"); shot("setup"); swipe_up(); shot("setup-2")
-    for n in ("YouTube", "Podcasts", "Stream", "Stats", "Extensions", "Design", "Colours", "Sleep timer", "Music folders", "Linked PC", "Lyrics", "About"):
+    for n in ("YouTube", "Podcasts", "Stream", "Stats", "Extensions", "Design", "Colours", "Motion", "Sleep", "Music folders", "Linked PC", "Lyrics", "About"):
         if not open_from("Setup", n):
             continue
         time.sleep(1)
@@ -180,6 +203,7 @@ if "designs" in PARTS:
     for d in ("Disc", "Android", "Panels", "Cover", "Pixel"):
         open_from(setup, "Design"); tap(d); time.sleep(1.5); setup = "Setup" if d == "Pixel" else "Settings"
         check(f"the design {d} draws", alive()); shot(f"{d.lower()}-list")
+        sh("input keyevent BACK"); time.sleep(0.6)
         for p in {"Disc": ("Song", "Folders", "Sound", "Settings"), "Android": ("Library", "Sound", "Settings"), "Panels": ("Player", "Library", "Sound", "Settings"), "Cover": ("Player", "Library", "Sound", "Settings"), "Pixel": ("Song",)}[d]:
             page(p); shot(f"{d.lower()}-{p.lower()}")
 
@@ -188,7 +212,8 @@ if "life" in PARTS:
     check("play starts it again", session()["playing"])
     sh("input keyevent HOME"); time.sleep(10); s = session(); check("music goes on behind other apps", s["playing"], f"at {s['at']} ms")
     sh("input keyevent SLEEP"); time.sleep(8); s = session(); check("music goes on with the screen off", s["playing"], f"at {s['at']} ms")
-    sh("input keyevent WAKEUP"); time.sleep(1.5); shot("lock-screen"); sh("wm dismiss-keyguard"); time.sleep(1)
+    sh("locksettings set-disabled false"); sh("input keyevent WAKEUP"); time.sleep(0.5); sh("input keyevent SLEEP"); time.sleep(1)
+    sh("input keyevent WAKEUP"); time.sleep(2); shot("lock-screen"); sh("wm dismiss-keyguard"); time.sleep(1)
     before = session()["what"]; media("pause"); sh("input keyevent HOME"); time.sleep(1)
     sh(f"am force-stop {PKG}"); time.sleep(1); start(); time.sleep(2); shot("after-restart")
     media("play", 3); s = session(); check("it comes back with the same song", s["what"] == before and s["playing"], f"{before} / {s['what']}")

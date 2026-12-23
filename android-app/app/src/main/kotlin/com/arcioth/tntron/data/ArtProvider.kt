@@ -23,7 +23,7 @@ class ArtProvider : ContentProvider() {
         if (!f.exists() || f.lastModified() < System.currentTimeMillis() - 7 * 86_400_000L) {
             val hub = Hub.get(c); val song = hub.songById(id) ?: throw FileNotFoundException()
             val b = hub.art.picture(song, 512) ?: hub.art.drawn(song, 480)
-            val t = File.createTempFile("c", ".tmp", dir)
+            val t = File.createTempFile("cover", ".tmp", dir)
             t.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }; t.renameTo(f)
         }
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)

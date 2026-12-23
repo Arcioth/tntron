@@ -8,6 +8,7 @@ on:
       - "android-app/**"
       - "extensions/**"
       - "crates/tntron-core/**"
+      - "crates/tntron-android/**"
       - "Cargo.toml"
       - ".github/workflows/android.yml"
   workflow_dispatch:
@@ -53,6 +54,19 @@ jobs:
       - name: Install Android SDK platform and build tools
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
+
+      - name: Cache the Lua engine
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target/*-linux-android*/release
+          key: ${{ runner.os }}-phone-engine-${{ hashFiles('Cargo.lock', 'crates/tntron-core/**', 'crates/tntron-android/**', 'extensions/**') }}
+          restore-keys: |
+            ${{ runner.os }}-phone-engine-
+
+      - name: Build the Lua engine for phones
+        run: android-app/engine.sh
 
       - name: Run unit tests and build the APK
         run: |

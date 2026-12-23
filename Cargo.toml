@@ -4,6 +4,7 @@ members = [
     "crates/tntron-core",
     "crates/tntron-gui",
     "crates/tntron-cli",
+    "crates/tntron-android",
 ]
 
 [workspace.package]

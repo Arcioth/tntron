@@ -235,7 +235,7 @@ pub struct ExtSlotBadge {
 }
 
 /// Host commands produced by Lua extensions via `tntron.*` SDK calls or returned command tables.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum ExtHostCommand {
     RegisterSidebar {
@@ -521,7 +521,8 @@ pub struct ExtensionCardInfo {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtPlaybackCtx {
     pub playing: bool,
     pub paused: bool,
@@ -556,7 +557,8 @@ pub struct ExtPlaybackCtx {
     pub lifetime_plays: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtTrackSummary {
     pub title: String,
     pub artist: String,
@@ -571,7 +573,8 @@ pub struct ExtTrackSummary {
     pub channels: Option<u8>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtFolderSummary {
     pub name: String,
     pub path: String,
@@ -579,7 +582,8 @@ pub struct ExtFolderSummary {
     pub total_duration_sec: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtLibraryCtx {
     pub current_dir: String,
     pub tracks: Vec<ExtTrackSummary>,

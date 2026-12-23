@@ -62,7 +62,7 @@ struct LuaBridgeState {
     ext_id: String,
     permissions: HashSet<String>,
     playback: Option<ExtPlaybackCtx>,
-    library: ExtLibraryCtx,
+    library: Arc<ExtLibraryCtx>,
     storage: HashMap<String, serde_json::Value>,
     pending_cmds: Vec<ExtHostCommand>,
     mc_bridge: Option<McBridgeHandle>,
@@ -463,7 +463,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         &mut self,
         enabled_ids: &[String],
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> Vec<(String, ExtHostCommand)> {
         let mut all_cmds = Vec::new();
@@ -477,7 +477,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         &mut self,
         id: &str,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> (bool, Vec<String>, Vec<(String, ExtHostCommand)>) {
         let currently = self
@@ -505,7 +505,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         &mut self,
         id: &str,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> Vec<(String, ExtHostCommand)> {
         let mut visited = HashSet::new();
@@ -519,7 +519,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         id: &str,
         visited: &mut HashSet<String>,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
         out: &mut Vec<(String, ExtHostCommand)>,
     ) {
@@ -563,9 +563,9 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
                 None
             },
             library: if self.exts[idx].manifest.permissions.iter().any(|p| p == "library:read") {
-                library.clone()
+                Arc::clone(library)
             } else {
-                ExtLibraryCtx::default()
+                Arc::default()
             },
             storage: storage_map.get(id).cloned().unwrap_or_default(),
             pending_cmds: Vec::new(),
@@ -603,7 +603,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         &mut self,
         id: &str,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> Vec<String> {
         let mut visited = HashSet::new();
@@ -617,7 +617,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         id: &str,
         visited: &mut HashSet<String>,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
         disabled: &mut Vec<String>,
     ) {
@@ -647,7 +647,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         &mut self,
         event_name: &str,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> Vec<(String, ExtHostCommand)> {
         self.dispatch_hook_all("on_event", playback, library, storage_map, Some(event_name))
@@ -659,7 +659,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         event_name: &str,
         payload: serde_json::Value,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> Vec<(String, ExtHostCommand)> {
         let mut results = Vec::new();
@@ -695,7 +695,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
     pub fn dispatch_tick(
         &mut self,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> Vec<(String, ExtHostCommand)> {
         self.dispatch_hook_all("on_tick", playback, library, storage_map, None)
@@ -705,7 +705,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         &mut self,
         hook_name: &str,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
         event_name: Option<&str>,
     ) -> Vec<(String, ExtHostCommand)> {
@@ -758,7 +758,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         action_id: &str,
         value: serde_json::Value,
         playback: &ExtPlaybackCtx,
-        library: &ExtLibraryCtx,
+        library: &Arc<ExtLibraryCtx>,
         storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
     ) -> Vec<(String, ExtHostCommand)> {
         let mut results = Vec::new();
@@ -1104,7 +1104,7 @@ pub fn designs_in(dir: &Path) -> Result<Vec<ExtRegisteredDesign>, String> {
     host.exts.retain(|e| e.manifest.permissions.iter().any(|p| p == "designs:register"));
     let none = HashMap::new();
     for id in host.exts.iter().map(|e| e.manifest.id.clone()).collect::<Vec<_>>() {
-        host.enable(&id, &ExtPlaybackCtx::default(), &ExtLibraryCtx::default(), &none);
+        host.enable(&id, &ExtPlaybackCtx::default(), &Arc::default(), &none);
     }
     match host.exts.iter().find_map(|e| e.error.as_ref().map(|err| format!("{}: {err}", e.manifest.id))) {
         Some(err) => Err(err),
@@ -1116,7 +1116,7 @@ fn sync_bridge(
     bridge: &SharedBridge,
     manifest: &ExtensionManifest,
     playback: &ExtPlaybackCtx,
-    library: &ExtLibraryCtx,
+    library: &Arc<ExtLibraryCtx>,
     storage_map: &HashMap<String, HashMap<String, serde_json::Value>>,
 ) {
     if let Ok(mut b) = bridge.lock() {
@@ -1126,9 +1126,9 @@ fn sync_bridge(
             None
         };
         b.library = if b.has_perm("library:read") {
-            library.clone()
+            Arc::clone(library)
         } else {
-            ExtLibraryCtx::default()
+            Arc::default()
         };
         if let Some(st) = storage_map.get(&manifest.id) {
             b.storage = st.clone();
@@ -3056,7 +3056,7 @@ end
         assert!(host.cards().iter().any(|c| c.id == "user.eq-probe"));
 
         let pb = test_pb();
-        let lib = ExtLibraryCtx::default();
+        let lib = Arc::<ExtLibraryCtx>::default();
         let mut storage: HashMap<String, HashMap<String, serde_json::Value>> = HashMap::new();
 
         let (on, _, _) = host.toggle("user.eq-probe", &pb, &lib, &storage);
@@ -3165,7 +3165,7 @@ end
             lifetime_plays: 0,
         };
         let pb = test_pb();
-        let lib = ExtLibraryCtx {
+        let lib = Arc::new(ExtLibraryCtx {
             current_dir: "/tmp/music".into(),
             tracks: vec![ExtTrackSummary {
                 title: "Night Drive".into(),
@@ -3196,7 +3196,7 @@ end
             favorites: vec!["/tmp/night.mp3".into()],
             folders: Vec::new(),
             queue: Vec::new(),
-        };
+        });
         let storage: HashMap<String, HashMap<String, serde_json::Value>> = HashMap::new();
 
         // Enable every single one of the 25 extensions under idle startup (no track, codec=None)
@@ -3583,7 +3583,7 @@ end
         host.discover(&dir);
 
         let pb = test_pb();
-        let lib = ExtLibraryCtx::default();
+        let lib = Arc::<ExtLibraryCtx>::default();
         let storage: HashMap<String, HashMap<String, serde_json::Value>> = HashMap::new();
 
         let load_cmds = host.enable("tntron.minecraft-link", &pb, &lib, &storage);
@@ -3662,7 +3662,7 @@ end
         host.discover(&dir);
 
         let pb = test_pb();
-        let lib = ExtLibraryCtx::default();
+        let lib = Arc::<ExtLibraryCtx>::default();
         let storage: HashMap<String, HashMap<String, serde_json::Value>> = HashMap::new();
 
         let load_cmds = host.enable("tntron.android-link", &pb, &lib, &storage);
@@ -3732,7 +3732,7 @@ end
         );
 
         // The PC neither lists nor starts them; the phone lists the PC's own but does not start those.
-        let (none, play, lib) = (HashMap::new(), ExtPlaybackCtx::default(), ExtLibraryCtx::default());
+        let (none, play, lib) = (HashMap::new(), ExtPlaybackCtx::default(), Arc::<ExtLibraryCtx>::default());
         let mut pc = ExtensionHost::new();
         pc.scan(&dir);
         assert!(pc.cards().iter().all(|c| c.id != "tntron.design-pixel"));
@@ -3753,7 +3753,7 @@ end
             ext_id: "t".into(),
             permissions: ["designs:register".to_string()].into(),
             playback: None,
-            library: ExtLibraryCtx::default(),
+            library: Arc::default(),
             storage: HashMap::new(),
             pending_cmds: Vec::new(),
             mc_bridge: Default::default(),
