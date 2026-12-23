@@ -1,0 +1,11 @@
+{
+  "id": "tntron.design-disc",
+  "name": "Disc Design",
+  "version": "1.0.0",
+  "api_version": "1.0",
+  "description": "One big disc you turn for the song, your folders and the sound.",
+  "author": "tntron",
+  "main": "main.lua",
+  "permissions": ["designs:register"],
+  "platforms": ["android"]
+}

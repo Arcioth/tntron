@@ -51,8 +51,8 @@ fn ser_to_lua<T: serde::Serialize>(lua: &Lua, val: &T) -> mlua::Result<LuaValue>
 
 use crate::android::AndroidBridgeHandle;
 use crate::ext_api::{
-    ExtHostCommand, ExtLibraryCtx, ExtPlaybackCtx, ExtRegisteredTheme, ExtSettingsPanel,
-    ExtSidebarTab, ExtSlotBadge, ExtensionCardInfo, ExtensionManifest, API_VERSION,
+    ExtHostCommand, ExtLibraryCtx, ExtPlaybackCtx, ExtRegisteredDesign, ExtRegisteredTheme,
+    ExtSettingsPanel, ExtSidebarTab, ExtSlotBadge, ExtensionCardInfo, ExtensionManifest, API_VERSION,
     VALID_PERMISSIONS,
 };
 use crate::ipc::McBridgeHandle;
@@ -98,10 +98,13 @@ struct LoadedExt {
 }
 
 pub struct ExtensionHost {
+    /// `pc` or `android`: extensions made for another place are listed there, not started here.
+    platform: &'static str,
     exts: Vec<LoadedExt>,
     pub sidebar_tabs: Vec<ExtSidebarTab>,
     pub settings_panels: Vec<ExtSettingsPanel>,
     pub themes: Vec<ExtRegisteredTheme>,
+    pub designs: Vec<ExtRegisteredDesign>,
     pub topbar_slots: Vec<ExtSlotBadge>,
     pub player_widgets: Vec<ExtSlotBadge>,
     pub compact_menu: bool,
@@ -119,10 +122,12 @@ impl Default for ExtensionHost {
 impl ExtensionHost {
     pub fn new() -> Self {
         Self {
+            platform: "pc",
             exts: Vec::new(),
             sidebar_tabs: Vec::new(),
             settings_panels: Vec::new(),
             themes: Vec::new(),
+            designs: Vec::new(),
             topbar_slots: Vec::new(),
             player_widgets: Vec::new(),
             compact_menu: false,
@@ -130,6 +135,10 @@ impl ExtensionHost {
             mc_bridge: None,
             android_bridge: None,
         }
+    }
+
+    pub fn on_platform(platform: &'static str) -> Self {
+        Self { platform, ..Self::new() }
     }
 
     pub fn set_mc_bridge(&mut self, bridge: McBridgeHandle) {
@@ -277,7 +286,10 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         self.exts.clear();
         self.clear_all_registrations();
         Self::ensure_template_dir(dir);
+        self.scan(dir);
+    }
 
+    fn scan(&mut self, dir: &Path) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
@@ -315,6 +327,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
                             api_version: API_VERSION.into(),
                             permissions: Vec::new(),
                             requires: Vec::new(),
+                            platforms: Vec::new(),
                         },
                         script_src: String::new(),
                         lua: None,
@@ -385,6 +398,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         self.sidebar_tabs.clear();
         self.settings_panels.clear();
         self.themes.clear();
+        self.designs.clear();
         self.topbar_slots.clear();
         self.player_widgets.clear();
         self.compact_menu = false;
@@ -395,6 +409,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         self.sidebar_tabs.retain(|t| t.ext_id != ext_id);
         self.settings_panels.retain(|p| p.ext_id != ext_id);
         self.themes.retain(|t| t.ext_id != ext_id);
+        self.designs.retain(|d| d.ext_id != ext_id);
         self.topbar_slots.retain(|s| s.ext_id != ext_id);
         self.player_widgets.retain(|w| w.ext_id != ext_id);
         if self.compact_menu_owner.as_deref() == Some(ext_id) {
@@ -423,9 +438,11 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
             .collect()
     }
 
+    /// Every extension worth showing. The PC leaves out what only works on the phone.
     pub fn cards(&self) -> Vec<ExtensionCardInfo> {
         self.exts
             .iter()
+            .filter(|e| self.platform != "pc" || e.manifest.runs_on("pc"))
             .map(|e| ExtensionCardInfo {
                 id: e.manifest.id.clone(),
                 name: e.manifest.name.clone(),
@@ -435,6 +452,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
                 permissions: e.manifest.permissions.clone(),
                 requires: e.manifest.requires.clone(),
                 used_by: self.used_by(&e.manifest.id),
+                platforms: e.manifest.platforms.clone(),
                 enabled: e.enabled,
                 error: e.error.clone(),
             })
@@ -511,6 +529,9 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
         let Some(idx) = self.exts.iter().position(|e| e.manifest.id == id) else {
             return;
         };
+        if !self.exts[idx].manifest.runs_on(self.platform) {
+            return;
+        }
         let reqs = self.exts[idx].manifest.requires.clone();
         for req in &reqs {
             if !self.exts.iter().any(|e| e.manifest.id == *req) {
@@ -552,7 +573,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
             android_bridge: self.android_bridge.clone(),
         }));
 
-        let lua = match create_sandboxed_lua(&self.exts[idx].script_src, &bridge) {
+        let lua = match create_sandboxed_lua(&self.exts[idx].script_src, &bridge, self.platform) {
             Ok(l) => l,
             Err(e) => {
                 self.exts[idx].error = Some(e);
@@ -901,6 +922,17 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
                         logo_color,
                     });
                 }
+                ExtHostCommand::RegisterDesign { slug, label, spec }
+                    if perms.contains("designs:register") =>
+                {
+                    self.designs.retain(|d| d.slug != slug);
+                    self.designs.push(ExtRegisteredDesign {
+                        ext_id: ext_id.to_string(),
+                        slug,
+                        label,
+                        spec,
+                    });
+                }
                 ExtHostCommand::SetAudioFilter { .. }
                 | ExtHostCommand::ClearAudioFilter
                 | ExtHostCommand::AudioSetSpatial { .. }
@@ -1062,6 +1094,22 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
     }
 }
 
+/// What the design extensions in `dir` register, without touching anything there.
+/// The phone app ships a copy of this, so it has a face even before the engine is up.
+pub fn designs_in(dir: &Path) -> Result<Vec<ExtRegisteredDesign>, String> {
+    let mut host = ExtensionHost::on_platform("android");
+    host.scan(dir);
+    host.exts.retain(|e| e.manifest.permissions.iter().any(|p| p == "designs:register"));
+    let none = HashMap::new();
+    for id in host.exts.iter().map(|e| e.manifest.id.clone()).collect::<Vec<_>>() {
+        host.enable(&id, &ExtPlaybackCtx::default(), &ExtLibraryCtx::default(), &none);
+    }
+    match host.exts.iter().find_map(|e| e.error.as_ref().map(|err| format!("{}: {err}", e.manifest.id))) {
+        Some(err) => Err(err),
+        None => Ok(host.designs),
+    }
+}
+
 fn sync_bridge(
     bridge: &SharedBridge,
     manifest: &ExtensionManifest,
@@ -1087,12 +1135,12 @@ fn sync_bridge(
     }
 }
 
-fn create_sandboxed_lua(script_src: &str, bridge: &SharedBridge) -> Result<Lua, String> {
+fn create_sandboxed_lua(script_src: &str, bridge: &SharedBridge, platform: &str) -> Result<Lua, String> {
     let stdlib = StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8;
     let lua = Lua::new_with(stdlib, mlua::LuaOptions::default())
         .map_err(|e| format!("Lua init failed: {e}"))?;
 
-    install_sdk(&lua, bridge).map_err(|e| format!("SDK bind failed: {e}"))?;
+    install_sdk(&lua, bridge, platform).map_err(|e| format!("SDK bind failed: {e}"))?;
 
     lua.load(script_src)
         .exec()
@@ -1101,9 +1149,32 @@ fn create_sandboxed_lua(script_src: &str, bridge: &SharedBridge) -> Result<Lua, 
     Ok(lua)
 }
 
-fn install_sdk(lua: &Lua, bridge: &SharedBridge) -> mlua::Result<()> {
+/// Builds screens in Lua: `d.column{ gap = 3, d.title{}, d.keys{ "prev", "play" } }` becomes
+/// `{ type = "column", gap = 3, children = { … } }`, with bare names and keys in `items`.
+const DESIGN_BUILDER: &str = r#"
+return setmetatable({}, { __index = function(self, kind)
+    local function make(t)
+        local out, list = { type = kind }, {}
+        for k, v in pairs(t or {}) do
+            if type(k) == "number" then list[#list + 1] = k else out[k] = v end
+        end
+        table.sort(list)
+        for i, k in ipairs(list) do list[i] = t[k] end
+        if #list > 0 then
+            local blocks = type(list[1]) == "table" and list[1].type ~= nil
+            out[blocks and "children" or "items"] = list
+        end
+        return out
+    end
+    rawset(self, kind, make)
+    return make
+end })
+"#;
+
+fn install_sdk(lua: &Lua, bridge: &SharedBridge, platform: &str) -> mlua::Result<()> {
     let root = lua.create_table()?;
     root.set("api_version", API_VERSION)?;
+    root.set("platform", platform)?;
 
     {
         let br = Arc::clone(bridge);
@@ -2007,6 +2078,30 @@ fn install_sdk(lua: &Lua, bridge: &SharedBridge) -> mlua::Result<()> {
         )?;
     }
     root.set("themes", themes)?;
+
+    // tntron.design builds screens, tntron.designs.register hands them to the phone app
+    root.set("design", lua.load(DESIGN_BUILDER).eval::<Table>()?)?;
+    let designs = lua.create_table()?;
+    {
+        let br = Arc::clone(bridge);
+        designs.set(
+            "register",
+            lua.create_function(move |lua, spec: LuaValue| {
+                let spec: serde_json::Value = lua.from_value(spec)?;
+                let text = |k: &str| spec.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                let slug = text("slug");
+                if slug.is_empty() {
+                    return Err(mlua::Error::RuntimeError("register design: a design needs a slug".into()));
+                }
+                let label = Some(text("label")).filter(|l| !l.is_empty()).unwrap_or_else(|| slug.clone());
+                let mut b = br.lock().map_err(|_| mlua::Error::RuntimeError("lock".into()))?;
+                b.require_perm("designs:register")?;
+                b.pending_cmds.push(ExtHostCommand::RegisterDesign { slug, label, spec });
+                Ok(())
+            })?,
+        )?;
+    }
+    root.set("designs", designs)?;
 
     // tntron.notify
     let notify = lua.create_table()?;
@@ -2986,6 +3081,7 @@ end
             api_version: "1.0".into(),
             permissions: Vec::new(),
             requires: Vec::new(),
+            platforms: Vec::new(),
         };
         assert!(ExtensionHost::validate_manifest(&m).is_err());
     }
@@ -3577,5 +3673,72 @@ end
         )));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn designs_register_on_the_phone_only() {
+        let dir = std::env::temp_dir().join(format!("tntron_designs_{}", std::process::id()));
+        crate::bundled_extensions::seed_phone_into(&dir);
+        let slugs = |v: Vec<ExtRegisteredDesign>| v.into_iter().map(|d| d.slug).collect::<Vec<_>>();
+        assert_eq!(
+            slugs(designs_in(&dir).expect("every bundled design loads")),
+            ["android", "cover", "disc", "panels", "pixel"]
+        );
+
+        // The PC neither lists nor starts them; the phone lists the PC's own but does not start those.
+        let (none, play, lib) = (HashMap::new(), ExtPlaybackCtx::default(), ExtLibraryCtx::default());
+        let mut pc = ExtensionHost::new();
+        pc.scan(&dir);
+        assert!(pc.cards().iter().all(|c| c.id != "tntron.design-pixel"));
+        pc.enable("tntron.design-pixel", &play, &lib, &none);
+        assert!(pc.designs.is_empty());
+        let mut phone = ExtensionHost::on_platform("android");
+        phone.scan(&dir);
+        let link = phone.cards().into_iter().find(|c| c.name.contains("Discord")).expect("listed");
+        assert_eq!(link.platforms, ["pc"]);
+        phone.enable(&link.id, &play, &lib, &none);
+        assert!(phone.cards().iter().all(|c| !c.enabled));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_design_builder_tells_blocks_from_names() {
+        let bridge = Arc::new(Mutex::new(LuaBridgeState {
+            ext_id: "t".into(),
+            permissions: ["designs:register".to_string()].into(),
+            playback: None,
+            library: ExtLibraryCtx::default(),
+            storage: HashMap::new(),
+            pending_cmds: Vec::new(),
+            mc_bridge: Default::default(),
+            android_bridge: Default::default(),
+        }));
+        let src = r#"
+            local d = tntron.design
+            function on_load()
+                tntron.designs.register{ slug = "x", phone = { d.page{ id = "now", d.column{ gap = 3,
+                    d.keys{ "prev", { id = "play", hot = true } }, d.title{ size = 40 } } } } }
+            end"#;
+        let lua = create_sandboxed_lua(src, &bridge, "android").expect("loads");
+        let cmds = invoke_lua_hook(&lua, &bridge, "on_load", &[]).expect("runs");
+        let Some(ExtHostCommand::RegisterDesign { slug, label, spec }) = cmds.first() else { panic!("{cmds:?}") };
+        assert_eq!((slug.as_str(), label.as_str()), ("x", "x"));
+        let column = &spec["phone"][0]["children"][0];
+        assert_eq!(column["type"], "column");
+        assert_eq!(column["children"][0]["items"], serde_json::json!(["prev", { "id": "play", "hot": true }]));
+        assert_eq!(column["children"][1]["size"], 40);
+
+        bridge.lock().unwrap().permissions.clear();
+        assert!(invoke_lua_hook(&lua, &bridge, "on_load", &[]).unwrap_err().contains("designs:register"));
+    }
+
+    /// The app shows a design before its engine has started, from a ready-made copy.
+    /// Renew it with: cargo run -p tntron-core --example designs -- extensions > android-app/app/src/main/assets/designs.json
+    #[test]
+    fn the_apps_copy_of_the_designs_is_current() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let copy = std::fs::read_to_string(root.join("android-app/app/src/main/assets/designs.json")).expect("designs.json");
+        let made = serde_json::to_value(designs_in(&root.join("extensions")).expect("designs load")).unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&copy).unwrap(), made);
     }
 }

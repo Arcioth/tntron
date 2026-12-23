@@ -7,5 +7,6 @@
   "author": "Openify + Tunotron",
   "main": "main.lua",
   "permissions": ["ui:settings", "ui:topbar", "storage", "notify"],
+  "platforms": ["pc"],
   "requires": []
 }

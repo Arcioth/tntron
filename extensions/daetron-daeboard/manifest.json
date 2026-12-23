@@ -7,5 +7,6 @@
   "author": "tntron",
   "main": "main.lua",
   "permissions": ["hw:control", "playback:read", "ui:sidebar", "ui:topbar", "storage", "notify"],
+  "platforms": ["pc"],
   "requires": []
 }

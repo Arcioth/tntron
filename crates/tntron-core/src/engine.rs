@@ -1441,7 +1441,8 @@ impl CoreState {
                 | ExtHostCommand::ClearTopbarSlot
                 | ExtHostCommand::SetPlayerWidget { .. }
                 | ExtHostCommand::ClearPlayerWidget
-                | ExtHostCommand::RegisterTheme { .. } => {}
+                | ExtHostCommand::RegisterTheme { .. }
+                | ExtHostCommand::RegisterDesign { .. } => {}
             }
         }
     }

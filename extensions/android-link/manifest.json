@@ -17,5 +17,6 @@
     "storage",
     "notify"
   ],
+  "platforms": ["pc"],
   "requires": []
 }

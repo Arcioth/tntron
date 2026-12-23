@@ -1,0 +1,2440 @@
+[
+  {
+    "ext_id": "tntron.design-android",
+    "slug": "android",
+    "label": "Android",
+    "spec": {
+      "about": "Soft shapes and big buttons, like the rest of your phone.",
+      "label": "Android",
+      "phone": {
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "items": [
+                          "queue"
+                        ],
+                        "text": "Library",
+                        "type": "heading"
+                      },
+                      {
+                        "type": "search"
+                      },
+                      {
+                        "style": "carousel",
+                        "type": "folders"
+                      },
+                      {
+                        "of": "all",
+                        "type": "songs"
+                      }
+                    ],
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "folder",
+            "id": "lib",
+            "label": "Library",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "text": "Sound",
+                        "type": "heading"
+                      },
+                      {
+                        "type": "presets"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          20,
+                          0,
+                          18
+                        ],
+                        "tall": 236,
+                        "type": "eq"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          8
+                        ],
+                        "type": "slider",
+                        "what": "speed"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          8
+                        ],
+                        "type": "slider",
+                        "what": "pitch"
+                      },
+                      {
+                        "type": "slider",
+                        "what": "spatial"
+                      }
+                    ],
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "sliders",
+            "id": "sound",
+            "label": "Sound",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "text": "Settings",
+                        "type": "heading"
+                      },
+                      {
+                        "columns": 2,
+                        "type": "functions"
+                      },
+                      {
+                        "type": "settings"
+                      }
+                    ],
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "gear",
+            "id": "set",
+            "label": "Settings",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "arrange": "between",
+                    "children": [
+                      {
+                        "id": "close",
+                        "type": "icon"
+                      },
+                      {
+                        "type": "device"
+                      },
+                      {
+                        "id": "like",
+                        "type": "icon"
+                      }
+                    ],
+                    "pad": [
+                      14,
+                      6,
+                      14,
+                      0
+                    ],
+                    "type": "row"
+                  },
+                  {
+                    "pad": [
+                      26,
+                      8,
+                      26,
+                      8
+                    ],
+                    "shape": "wave12",
+                    "type": "cover",
+                    "weight": 1,
+                    "words": 43
+                  },
+                  {
+                    "pad": [
+                      24,
+                      4,
+                      20,
+                      0
+                    ],
+                    "size": 34,
+                    "sub": 18,
+                    "tight": -0.022,
+                    "type": "title"
+                  },
+                  {
+                    "height": 44,
+                    "pad": [
+                      24,
+                      10,
+                      24,
+                      0
+                    ],
+                    "style": "wave",
+                    "type": "seek"
+                  },
+                  {
+                    "pad": [
+                      24,
+                      0,
+                      24,
+                      12
+                    ],
+                    "size": 14,
+                    "type": "time"
+                  },
+                  {
+                    "items": [
+                      "prev",
+                      "play",
+                      "next"
+                    ],
+                    "pad": [
+                      20,
+                      0,
+                      20,
+                      0
+                    ],
+                    "size": 92,
+                    "style": "group",
+                    "type": "buttons"
+                  },
+                  {
+                    "pad": [
+                      4,
+                      14,
+                      4,
+                      0
+                    ],
+                    "type": "volume",
+                    "when": "pc"
+                  },
+                  {
+                    "items": [
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep",
+                      "sound"
+                    ],
+                    "pad": [
+                      20,
+                      18,
+                      20,
+                      18
+                    ],
+                    "style": "tray",
+                    "type": "buttons"
+                  },
+                  {
+                    "height": "bottom",
+                    "type": "space"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "play",
+            "id": "now",
+            "label": "Song",
+            "nav": false,
+            "type": "page"
+          }
+        ]
+      },
+      "skin": {
+        "family": "soft"
+      },
+      "slug": "android",
+      "tablet": {
+        "frame": {
+          "align": "top",
+          "children": [
+            {
+              "style": "rail",
+              "type": "nav"
+            },
+            {
+              "height": "100%",
+              "pad": [
+                8,
+                0,
+                8,
+                0
+              ],
+              "type": "slot",
+              "weight": 1
+            },
+            {
+              "children": [
+                {
+                  "arrange": "between",
+                  "children": [
+                    {
+                      "type": "device"
+                    },
+                    {
+                      "id": "like",
+                      "type": "icon"
+                    }
+                  ],
+                  "pad": [
+                    20,
+                    0,
+                    20,
+                    0
+                  ],
+                  "type": "row"
+                },
+                {
+                  "pad": [
+                    36,
+                    4,
+                    36,
+                    8
+                  ],
+                  "shape": "wave12",
+                  "type": "cover",
+                  "weight": 1,
+                  "words": 43
+                },
+                {
+                  "pad": [
+                    34,
+                    4,
+                    30,
+                    0
+                  ],
+                  "size": 34,
+                  "sub": 18,
+                  "tight": -0.022,
+                  "type": "title"
+                },
+                {
+                  "height": 44,
+                  "pad": [
+                    34,
+                    10,
+                    34,
+                    0
+                  ],
+                  "style": "wave",
+                  "type": "seek"
+                },
+                {
+                  "pad": [
+                    34,
+                    0,
+                    34,
+                    12
+                  ],
+                  "size": 14,
+                  "type": "time"
+                },
+                {
+                  "items": [
+                    "prev",
+                    "play",
+                    "next"
+                  ],
+                  "pad": [
+                    30,
+                    0,
+                    30,
+                    0
+                  ],
+                  "size": 92,
+                  "style": "group",
+                  "type": "buttons"
+                },
+                {
+                  "pad": [
+                    12,
+                    14,
+                    12,
+                    0
+                  ],
+                  "type": "volume",
+                  "when": "pc"
+                },
+                {
+                  "color": "line",
+                  "items": [
+                    "shuffle",
+                    "repeat",
+                    "lyrics",
+                    "sleep",
+                    "queue"
+                  ],
+                  "pad": [
+                    30,
+                    18,
+                    30,
+                    26
+                  ],
+                  "style": "tray",
+                  "type": "buttons"
+                }
+              ],
+              "color": "key",
+              "height": "100%",
+              "margin": 20,
+              "pad": [
+                0,
+                20,
+                0,
+                0
+              ],
+              "radius": 40,
+              "type": "column",
+              "width": 480
+            }
+          ],
+          "type": "row"
+        },
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "items": [
+                      "queue"
+                    ],
+                    "text": "Library",
+                    "type": "heading"
+                  },
+                  {
+                    "type": "search"
+                  },
+                  {
+                    "style": "carousel",
+                    "type": "folders"
+                  },
+                  {
+                    "of": "all",
+                    "type": "songs"
+                  }
+                ],
+                "type": "scroll",
+                "weight": 1
+              }
+            ],
+            "icon": "folder",
+            "id": "now",
+            "label": "Library",
+            "nav": false,
+            "type": "page"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "ext_id": "tntron.design-cover",
+    "slug": "cover",
+    "label": "Cover",
+    "spec": {
+      "about": "The cover fills the whole screen.",
+      "label": "Cover",
+      "phone": {
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "fill": true,
+                    "share": 0.62,
+                    "type": "backdrop"
+                  },
+                  {
+                    "children": [
+                      {
+                        "arrange": "between",
+                        "children": [
+                          {
+                            "type": "device"
+                          },
+                          {
+                            "id": "like",
+                            "type": "icon"
+                          }
+                        ],
+                        "pad": [
+                          14,
+                          8,
+                          14,
+                          0
+                        ],
+                        "type": "row"
+                      },
+                      {
+                        "type": "space",
+                        "weight": 1,
+                        "when": "nolyrics"
+                      },
+                      {
+                        "pad": [
+                          20,
+                          0,
+                          20,
+                          0
+                        ],
+                        "type": "lyrics",
+                        "weight": 1,
+                        "when": "lyrics",
+                        "words": 30
+                      },
+                      {
+                        "lines": 2,
+                        "pad": [
+                          22,
+                          0,
+                          22,
+                          0
+                        ],
+                        "size": 44,
+                        "sub": 17,
+                        "subgap": 7,
+                        "type": "title"
+                      },
+                      {
+                        "items": [
+                          "shuffle",
+                          "prev",
+                          "play",
+                          "next",
+                          "repeat"
+                        ],
+                        "pad": [
+                          20,
+                          18,
+                          20,
+                          12
+                        ],
+                        "size": 82,
+                        "style": "round",
+                        "type": "buttons"
+                      },
+                      {
+                        "pad": [
+                          22,
+                          0,
+                          22,
+                          0
+                        ],
+                        "style": "line",
+                        "type": "seek"
+                      },
+                      {
+                        "pad": [
+                          22,
+                          0,
+                          22,
+                          10
+                        ],
+                        "size": 13,
+                        "type": "time"
+                      },
+                      {
+                        "pad": [
+                          2,
+                          0,
+                          2,
+                          10
+                        ],
+                        "style": "icon",
+                        "type": "volume",
+                        "when": "pc"
+                      },
+                      {
+                        "items": [
+                          "lyrics",
+                          "queue",
+                          "sleep"
+                        ],
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          14
+                        ],
+                        "type": "chips"
+                      },
+                      {
+                        "arrange": "center",
+                        "children": [
+                          {
+                            "type": "nav"
+                          }
+                        ],
+                        "type": "row"
+                      }
+                    ],
+                    "fill": true,
+                    "safe": true,
+                    "type": "column"
+                  }
+                ],
+                "type": "box"
+              }
+            ],
+            "edge": true,
+            "icon": "play",
+            "id": "now",
+            "label": "Player",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "bottom": 160,
+                    "children": [
+                      {
+                        "items": [
+                          "queue",
+                          "search"
+                        ],
+                        "text": "Library",
+                        "type": "heading"
+                      },
+                      {
+                        "style": "tiles",
+                        "type": "folders"
+                      }
+                    ],
+                    "fill": true,
+                    "type": "scroll",
+                    "under": true
+                  },
+                  {
+                    "align": "center",
+                    "children": [
+                      {
+                        "type": "mini"
+                      },
+                      {
+                        "type": "nav"
+                      }
+                    ],
+                    "fade": true,
+                    "pad": [
+                      0,
+                      26,
+                      0,
+                      0
+                    ],
+                    "place": "bottom",
+                    "type": "column",
+                    "width": "100%"
+                  }
+                ],
+                "type": "box"
+              }
+            ],
+            "icon": "folder",
+            "id": "lib",
+            "label": "Library",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "bottom": 160,
+                    "children": [
+                      {
+                        "text": "Sound",
+                        "type": "heading"
+                      },
+                      {
+                        "type": "presets"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          18,
+                          0,
+                          16
+                        ],
+                        "tall": 176,
+                        "type": "eq"
+                      },
+                      {
+                        "type": "slider",
+                        "what": "speed"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          10,
+                          0,
+                          0
+                        ],
+                        "type": "slider",
+                        "what": "pitch"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          10,
+                          0,
+                          0
+                        ],
+                        "type": "slider",
+                        "what": "spatial"
+                      }
+                    ],
+                    "fill": true,
+                    "type": "scroll",
+                    "under": true
+                  },
+                  {
+                    "align": "center",
+                    "children": [
+                      {
+                        "type": "mini"
+                      },
+                      {
+                        "type": "nav"
+                      }
+                    ],
+                    "fade": true,
+                    "pad": [
+                      0,
+                      26,
+                      0,
+                      0
+                    ],
+                    "place": "bottom",
+                    "type": "column",
+                    "width": "100%"
+                  }
+                ],
+                "type": "box"
+              }
+            ],
+            "icon": "sliders",
+            "id": "sound",
+            "label": "Sound",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "bottom": 160,
+                    "children": [
+                      {
+                        "text": "Settings",
+                        "type": "heading"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          0,
+                          0,
+                          16
+                        ],
+                        "type": "themes"
+                      },
+                      {
+                        "columns": 2,
+                        "type": "functions"
+                      },
+                      {
+                        "type": "settings"
+                      }
+                    ],
+                    "fill": true,
+                    "type": "scroll",
+                    "under": true
+                  },
+                  {
+                    "align": "center",
+                    "children": [
+                      {
+                        "type": "mini"
+                      },
+                      {
+                        "type": "nav"
+                      }
+                    ],
+                    "fade": true,
+                    "pad": [
+                      0,
+                      26,
+                      0,
+                      0
+                    ],
+                    "place": "bottom",
+                    "type": "column",
+                    "width": "100%"
+                  }
+                ],
+                "type": "box"
+              }
+            ],
+            "icon": "gear",
+            "id": "set",
+            "label": "Settings",
+            "type": "page"
+          }
+        ]
+      },
+      "skin": {
+        "family": "cover"
+      },
+      "slug": "cover",
+      "tablet": {
+        "frame": {
+          "children": [
+            {
+              "children": [
+                {
+                  "fill": true,
+                  "share": 0.66,
+                  "type": "backdrop"
+                },
+                {
+                  "children": [
+                    {
+                      "arrange": "between",
+                      "children": [
+                        {
+                          "type": "device"
+                        },
+                        {
+                          "id": "like",
+                          "type": "icon"
+                        }
+                      ],
+                      "pad": [
+                        14,
+                        8,
+                        14,
+                        0
+                      ],
+                      "type": "row"
+                    },
+                    {
+                      "type": "space",
+                      "weight": 1,
+                      "when": "nolyrics"
+                    },
+                    {
+                      "pad": [
+                        20,
+                        0,
+                        20,
+                        0
+                      ],
+                      "type": "lyrics",
+                      "weight": 1,
+                      "when": "lyrics",
+                      "words": 30
+                    },
+                    {
+                      "lines": 2,
+                      "pad": [
+                        22,
+                        0,
+                        22,
+                        0
+                      ],
+                      "size": 44,
+                      "sub": 17,
+                      "subgap": 7,
+                      "type": "title"
+                    },
+                    {
+                      "items": [
+                        "shuffle",
+                        "prev",
+                        "play",
+                        "next",
+                        "repeat"
+                      ],
+                      "pad": [
+                        20,
+                        18,
+                        20,
+                        12
+                      ],
+                      "size": 82,
+                      "style": "round",
+                      "type": "buttons"
+                    },
+                    {
+                      "pad": [
+                        22,
+                        0,
+                        22,
+                        0
+                      ],
+                      "style": "line",
+                      "type": "seek"
+                    },
+                    {
+                      "pad": [
+                        22,
+                        0,
+                        22,
+                        10
+                      ],
+                      "size": 13,
+                      "type": "time"
+                    },
+                    {
+                      "pad": [
+                        2,
+                        0,
+                        2,
+                        10
+                      ],
+                      "style": "icon",
+                      "type": "volume",
+                      "when": "pc"
+                    },
+                    {
+                      "items": [
+                        "lyrics",
+                        "queue",
+                        "sleep"
+                      ],
+                      "pad": [
+                        0,
+                        0,
+                        0,
+                        14
+                      ],
+                      "type": "chips"
+                    },
+                    {
+                      "height": 14,
+                      "type": "space"
+                    }
+                  ],
+                  "fill": true,
+                  "safe": true,
+                  "type": "column"
+                }
+              ],
+              "height": "100%",
+              "type": "box",
+              "width": "46%"
+            },
+            {
+              "height": "100%",
+              "type": "slot",
+              "weight": 1
+            }
+          ],
+          "type": "row"
+        },
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "bottom": 110,
+                    "children": [
+                      {
+                        "name": true,
+                        "of": "folder",
+                        "type": "songs"
+                      }
+                    ],
+                    "fill": true,
+                    "type": "scroll",
+                    "under": true
+                  },
+                  {
+                    "align": "center",
+                    "children": [
+                      {
+                        "type": "nav"
+                      }
+                    ],
+                    "fade": true,
+                    "pad": [
+                      0,
+                      26,
+                      0,
+                      0
+                    ],
+                    "place": "bottom",
+                    "type": "column",
+                    "width": "100%"
+                  }
+                ],
+                "type": "box"
+              }
+            ],
+            "icon": "queue",
+            "id": "now",
+            "label": "Up next",
+            "type": "page"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "ext_id": "tntron.design-disc",
+    "slug": "disc",
+    "label": "Disc",
+    "spec": {
+      "about": "One big disc you turn for the song, your folders and the sound.",
+      "label": "Disc",
+      "phone": {
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "song",
+                    "pad": [
+                      20,
+                      6,
+                      14,
+                      4
+                    ],
+                    "size": 86,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "height": "65%",
+                    "mode": "song",
+                    "type": "disc"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "play",
+            "id": "now",
+            "label": "Song",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "folders",
+                    "pad": [
+                      20,
+                      6,
+                      14,
+                      4
+                    ],
+                    "size": 86,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "height": "65%",
+                    "mode": "folders",
+                    "type": "disc"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "folder",
+            "id": "lib",
+            "label": "Folders",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "sound",
+                    "pad": [
+                      20,
+                      6,
+                      14,
+                      4
+                    ],
+                    "size": 86,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "height": "65%",
+                    "mode": "sound",
+                    "type": "disc"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "sliders",
+            "id": "sound",
+            "label": "Sound",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "settings",
+                    "pad": [
+                      20,
+                      6,
+                      14,
+                      4
+                    ],
+                    "size": 86,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "height": "65%",
+                    "mode": "settings",
+                    "type": "disc"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "gear",
+            "id": "set",
+            "label": "Settings",
+            "type": "page"
+          }
+        ]
+      },
+      "skin": {
+        "family": "disc"
+      },
+      "slug": "disc",
+      "tablet": {
+        "frame": {
+          "children": [
+            {
+              "height": "100%",
+              "type": "slot",
+              "width": "40%"
+            },
+            {
+              "height": "100%",
+              "mode": "auto",
+              "pad": [
+                0,
+                44,
+                0,
+                0
+              ],
+              "type": "disc",
+              "weight": 1
+            }
+          ],
+          "type": "row"
+        },
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "song",
+                    "pad": [
+                      20,
+                      10,
+                      14,
+                      4
+                    ],
+                    "size": 116,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "children": [
+                      {
+                        "pad": [
+                          20,
+                          0,
+                          12,
+                          0
+                        ],
+                        "style": "names",
+                        "type": "folders"
+                      }
+                    ],
+                    "height": "38%",
+                    "type": "scroll",
+                    "when": "music"
+                  }
+                ],
+                "pad": [
+                  16,
+                  8,
+                  0,
+                  0
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "play",
+            "id": "now",
+            "label": "Song",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "folders",
+                    "pad": [
+                      20,
+                      10,
+                      14,
+                      4
+                    ],
+                    "size": 116,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "children": [
+                      {
+                        "pad": [
+                          20,
+                          0,
+                          12,
+                          0
+                        ],
+                        "style": "names",
+                        "type": "folders"
+                      }
+                    ],
+                    "height": "38%",
+                    "type": "scroll",
+                    "when": "music"
+                  }
+                ],
+                "pad": [
+                  16,
+                  8,
+                  0,
+                  0
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "folder",
+            "id": "lib",
+            "label": "Folders",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "sound",
+                    "pad": [
+                      20,
+                      10,
+                      14,
+                      4
+                    ],
+                    "size": 116,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "children": [
+                      {
+                        "pad": [
+                          20,
+                          0,
+                          12,
+                          0
+                        ],
+                        "style": "names",
+                        "type": "folders"
+                      }
+                    ],
+                    "height": "38%",
+                    "type": "scroll",
+                    "when": "music"
+                  }
+                ],
+                "pad": [
+                  16,
+                  8,
+                  0,
+                  0
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "sliders",
+            "id": "sound",
+            "label": "Sound",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "nav"
+                  },
+                  {
+                    "items": [
+                      "like",
+                      "shuffle",
+                      "repeat",
+                      "lyrics",
+                      "sleep"
+                    ],
+                    "mode": "settings",
+                    "pad": [
+                      20,
+                      10,
+                      14,
+                      4
+                    ],
+                    "size": 116,
+                    "type": "above",
+                    "weight": 1
+                  },
+                  {
+                    "children": [
+                      {
+                        "pad": [
+                          20,
+                          0,
+                          12,
+                          0
+                        ],
+                        "style": "names",
+                        "type": "folders"
+                      }
+                    ],
+                    "height": "38%",
+                    "type": "scroll",
+                    "when": "music"
+                  }
+                ],
+                "pad": [
+                  16,
+                  8,
+                  0,
+                  0
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "gear",
+            "id": "set",
+            "label": "Settings",
+            "type": "page"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "ext_id": "tntron.design-panels",
+    "slug": "panels",
+    "label": "Panels",
+    "spec": {
+      "about": "Tidy panels with everything in view, closest to the PC.",
+      "label": "Panels",
+      "phone": {
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "border": "line",
+                        "bottom": 14,
+                        "children": [
+                          {
+                            "arrange": "between",
+                            "children": [
+                              {
+                                "color": "muted",
+                                "font": "body",
+                                "size": 14,
+                                "text": "From {folder}",
+                                "type": "text",
+                                "weight": 1
+                              },
+                              {
+                                "id": "queue",
+                                "type": "icon"
+                              }
+                            ],
+                            "pad": [
+                              16,
+                              6,
+                              8,
+                              2
+                            ],
+                            "type": "row"
+                          },
+                          {
+                            "pad": [
+                              16,
+                              0,
+                              16,
+                              0
+                            ],
+                            "radius": 8,
+                            "shape": "square",
+                            "style": "card",
+                            "type": "cover"
+                          },
+                          {
+                            "children": [
+                              {
+                                "size": 22,
+                                "sub": 14,
+                                "type": "title",
+                                "weight": 1
+                              },
+                              {
+                                "id": "like",
+                                "type": "icon"
+                              }
+                            ],
+                            "pad": [
+                              16,
+                              12,
+                              8,
+                              0
+                            ],
+                            "type": "row"
+                          },
+                          {
+                            "pad": [
+                              16,
+                              6,
+                              16,
+                              0
+                            ],
+                            "style": "line",
+                            "type": "seek"
+                          },
+                          {
+                            "pad": [
+                              16,
+                              0,
+                              16,
+                              2
+                            ],
+                            "size": 13,
+                            "type": "time"
+                          },
+                          {
+                            "items": [
+                              "shuffle",
+                              "prev",
+                              "play",
+                              "next",
+                              "repeat"
+                            ],
+                            "pad": [
+                              14,
+                              2,
+                              14,
+                              12
+                            ],
+                            "size": 64,
+                            "style": "round",
+                            "type": "buttons"
+                          },
+                          {
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              12
+                            ],
+                            "style": "icon",
+                            "type": "volume",
+                            "when": "pc"
+                          },
+                          {
+                            "arrange": "between",
+                            "children": [
+                              {
+                                "type": "device"
+                              },
+                              {
+                                "gap": 2,
+                                "items": [
+                                  "lyrics",
+                                  "sleep",
+                                  "loop"
+                                ],
+                                "type": "buttons"
+                              }
+                            ],
+                            "pad": [
+                              16,
+                              0,
+                              8,
+                              0
+                            ],
+                            "type": "row"
+                          }
+                        ],
+                        "color": "panel",
+                        "glow": true,
+                        "radius": 14,
+                        "type": "scroll",
+                        "weight": 1
+                      }
+                    ],
+                    "gap": 7,
+                    "pad": [
+                      8,
+                      0,
+                      8,
+                      0
+                    ],
+                    "type": "column",
+                    "weight": 1
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "play",
+            "id": "now",
+            "label": "Player",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "border": "line",
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "size": 28,
+                                "type": "mark"
+                              },
+                              {
+                                "size": 18,
+                                "text": "tntron",
+                                "type": "text",
+                                "weight": 1
+                              },
+                              {
+                                "type": "device"
+                              }
+                            ],
+                            "gap": 10,
+                            "pad": [
+                              14,
+                              0,
+                              14,
+                              10
+                            ],
+                            "type": "row"
+                          },
+                          {
+                            "type": "search"
+                          }
+                        ],
+                        "color": "panel",
+                        "pad": [
+                          0,
+                          10,
+                          0,
+                          12
+                        ],
+                        "radius": 14,
+                        "type": "column"
+                      },
+                      {
+                        "border": "line",
+                        "children": [
+                          {
+                            "pad": [
+                              16,
+                              0,
+                              16,
+                              6
+                            ],
+                            "size": 15,
+                            "text": "Playlists",
+                            "type": "text"
+                          },
+                          {
+                            "style": "pairs",
+                            "type": "folders"
+                          },
+                          {
+                            "height": 12,
+                            "type": "space"
+                          },
+                          {
+                            "name": true,
+                            "of": "folder",
+                            "type": "songs"
+                          }
+                        ],
+                        "color": "panel",
+                        "radius": 14,
+                        "top": 10,
+                        "type": "scroll",
+                        "weight": 1
+                      }
+                    ],
+                    "gap": 7,
+                    "pad": [
+                      8,
+                      0,
+                      8,
+                      0
+                    ],
+                    "type": "column",
+                    "weight": 1
+                  },
+                  {
+                    "height": 7,
+                    "type": "space"
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "folder",
+            "id": "lib",
+            "label": "Library",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "border": "line",
+                        "children": [
+                          {
+                            "text": "Sound",
+                            "type": "heading"
+                          },
+                          {
+                            "type": "presets"
+                          },
+                          {
+                            "pad": [
+                              0,
+                              18,
+                              0,
+                              16
+                            ],
+                            "tall": 170,
+                            "type": "eq"
+                          },
+                          {
+                            "type": "slider",
+                            "what": "speed"
+                          },
+                          {
+                            "pad": [
+                              0,
+                              10,
+                              0,
+                              0
+                            ],
+                            "type": "slider",
+                            "what": "pitch"
+                          },
+                          {
+                            "pad": [
+                              0,
+                              10,
+                              0,
+                              0
+                            ],
+                            "type": "slider",
+                            "what": "spatial"
+                          }
+                        ],
+                        "color": "panel",
+                        "radius": 14,
+                        "top": 8,
+                        "type": "scroll",
+                        "weight": 1
+                      }
+                    ],
+                    "gap": 7,
+                    "pad": [
+                      8,
+                      0,
+                      8,
+                      0
+                    ],
+                    "type": "column",
+                    "weight": 1
+                  },
+                  {
+                    "height": 7,
+                    "type": "space"
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "sliders",
+            "id": "sound",
+            "label": "Sound",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "border": "line",
+                        "children": [
+                          {
+                            "text": "Settings",
+                            "type": "heading"
+                          },
+                          {
+                            "pad": [
+                              0,
+                              0,
+                              0,
+                              16
+                            ],
+                            "type": "themes"
+                          },
+                          {
+                            "columns": 2,
+                            "type": "functions"
+                          },
+                          {
+                            "type": "settings"
+                          }
+                        ],
+                        "color": "panel",
+                        "radius": 14,
+                        "top": 8,
+                        "type": "scroll",
+                        "weight": 1
+                      }
+                    ],
+                    "gap": 7,
+                    "pad": [
+                      8,
+                      0,
+                      8,
+                      0
+                    ],
+                    "type": "column",
+                    "weight": 1
+                  },
+                  {
+                    "height": 7,
+                    "type": "space"
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "gear",
+            "id": "set",
+            "label": "Settings",
+            "type": "page"
+          }
+        ]
+      },
+      "skin": {
+        "family": "panels"
+      },
+      "slug": "panels",
+      "tablet": {
+        "frame": {
+          "children": [
+            {
+              "height": "100%",
+              "type": "slot",
+              "weight": 1
+            },
+            {
+              "children": [
+                {
+                  "border": "line",
+                  "bottom": 14,
+                  "children": [
+                    {
+                      "arrange": "between",
+                      "children": [
+                        {
+                          "color": "muted",
+                          "font": "body",
+                          "size": 14,
+                          "text": "From {folder}",
+                          "type": "text",
+                          "weight": 1
+                        },
+                        {
+                          "id": "queue",
+                          "type": "icon"
+                        }
+                      ],
+                      "pad": [
+                        16,
+                        6,
+                        8,
+                        2
+                      ],
+                      "type": "row"
+                    },
+                    {
+                      "pad": [
+                        16,
+                        0,
+                        16,
+                        0
+                      ],
+                      "radius": 8,
+                      "shape": "square",
+                      "style": "card",
+                      "type": "cover"
+                    },
+                    {
+                      "children": [
+                        {
+                          "size": 22,
+                          "sub": 14,
+                          "type": "title",
+                          "weight": 1
+                        },
+                        {
+                          "id": "like",
+                          "type": "icon"
+                        }
+                      ],
+                      "pad": [
+                        16,
+                        12,
+                        8,
+                        0
+                      ],
+                      "type": "row"
+                    },
+                    {
+                      "pad": [
+                        16,
+                        6,
+                        16,
+                        0
+                      ],
+                      "style": "line",
+                      "type": "seek"
+                    },
+                    {
+                      "pad": [
+                        16,
+                        0,
+                        16,
+                        2
+                      ],
+                      "size": 13,
+                      "type": "time"
+                    },
+                    {
+                      "items": [
+                        "shuffle",
+                        "prev",
+                        "play",
+                        "next",
+                        "repeat"
+                      ],
+                      "pad": [
+                        14,
+                        2,
+                        14,
+                        12
+                      ],
+                      "size": 64,
+                      "style": "round",
+                      "type": "buttons"
+                    },
+                    {
+                      "pad": [
+                        0,
+                        0,
+                        0,
+                        12
+                      ],
+                      "style": "icon",
+                      "type": "volume",
+                      "when": "pc"
+                    },
+                    {
+                      "arrange": "between",
+                      "children": [
+                        {
+                          "type": "device"
+                        },
+                        {
+                          "gap": 2,
+                          "items": [
+                            "lyrics",
+                            "sleep",
+                            "loop"
+                          ],
+                          "type": "buttons"
+                        }
+                      ],
+                      "pad": [
+                        16,
+                        0,
+                        8,
+                        0
+                      ],
+                      "type": "row"
+                    }
+                  ],
+                  "color": "panel",
+                  "glow": true,
+                  "radius": 14,
+                  "type": "scroll",
+                  "weight": 1
+                }
+              ],
+              "height": "100%",
+              "pad": [
+                0,
+                0,
+                10,
+                12
+              ],
+              "safe": true,
+              "type": "column",
+              "width": 420
+            }
+          ],
+          "type": "row"
+        },
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "border": "line",
+                    "children": [
+                      {
+                        "name": true,
+                        "of": "folder",
+                        "type": "songs"
+                      }
+                    ],
+                    "color": "panel",
+                    "radius": 14,
+                    "top": 8,
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "pad": [
+                  8,
+                  0,
+                  8,
+                  0
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "queue",
+            "id": "now",
+            "label": "Up next",
+            "type": "page"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "ext_id": "tntron.design-pixel",
+    "slug": "pixel",
+    "label": "Pixel",
+    "spec": {
+      "about": "A picture you can rub, and keys the size of a thumb.",
+      "label": "Pixel",
+      "phone": {
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "picture",
+                    "weight": 1
+                  },
+                  {
+                    "height": 79,
+                    "lyrics": true,
+                    "pad": [
+                      16,
+                      8,
+                      12,
+                      0
+                    ],
+                    "size": 52,
+                    "sub": 15,
+                    "type": "title"
+                  },
+                  {
+                    "pad": [
+                      16,
+                      0,
+                      16,
+                      9
+                    ],
+                    "size": 24,
+                    "type": "time"
+                  },
+                  {
+                    "columns": 4,
+                    "items": [
+                      "prev",
+                      {
+                        "hot": true,
+                        "id": "play",
+                        "span": 2
+                      },
+                      "next",
+                      "like",
+                      "shuffle",
+                      "lyrics",
+                      "device"
+                    ],
+                    "tall": 88,
+                    "type": "keys"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "edge": true,
+            "icon": "play",
+            "id": "now",
+            "label": "Song",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "items": [
+                      "queue",
+                      "search"
+                    ],
+                    "text": "Folders",
+                    "type": "heading"
+                  },
+                  {
+                    "bottom": 0,
+                    "children": [
+                      {
+                        "style": "dots",
+                        "type": "folders"
+                      }
+                    ],
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "folder",
+            "id": "lib",
+            "label": "Folders",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "bottom": 20,
+                    "children": [
+                      {
+                        "text": "Sound",
+                        "type": "heading"
+                      },
+                      {
+                        "tall": 262,
+                        "type": "eq"
+                      },
+                      {
+                        "height": 10,
+                        "type": "space"
+                      },
+                      {
+                        "tall": 56,
+                        "type": "presets"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          14,
+                          0,
+                          0
+                        ],
+                        "type": "slider",
+                        "what": "speed"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          16,
+                          0,
+                          0
+                        ],
+                        "type": "slider",
+                        "what": "pitch"
+                      },
+                      {
+                        "pad": [
+                          0,
+                          16,
+                          0,
+                          0
+                        ],
+                        "type": "slider",
+                        "what": "spatial"
+                      }
+                    ],
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "sliders",
+            "id": "sound",
+            "label": "Sound",
+            "type": "page"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "bottom": 0,
+                    "children": [
+                      {
+                        "text": "Setup",
+                        "type": "heading"
+                      },
+                      {
+                        "columns": 3,
+                        "tall": 88,
+                        "type": "functions"
+                      },
+                      {
+                        "type": "settings"
+                      }
+                    ],
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "mini"
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "gear",
+            "id": "set",
+            "label": "Setup",
+            "type": "page"
+          }
+        ]
+      },
+      "skin": {
+        "family": "pixel"
+      },
+      "slug": "pixel",
+      "tablet": {
+        "frame": {
+          "children": [
+            {
+              "height": "100%",
+              "type": "picture",
+              "width": "60%"
+            },
+            {
+              "height": "100%",
+              "mini": true,
+              "type": "slot",
+              "weight": 1
+            }
+          ],
+          "type": "row"
+        },
+        "pages": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "height": 112,
+                    "lyrics": true,
+                    "pad": [
+                      20,
+                      18,
+                      16,
+                      0
+                    ],
+                    "size": 66,
+                    "sub": 16,
+                    "type": "title"
+                  },
+                  {
+                    "pad": [
+                      20,
+                      0,
+                      20,
+                      9
+                    ],
+                    "size": 24,
+                    "type": "time"
+                  },
+                  {
+                    "columns": 4,
+                    "items": [
+                      "prev",
+                      {
+                        "hot": true,
+                        "id": "play",
+                        "span": 2
+                      },
+                      "next",
+                      "like",
+                      "shuffle",
+                      "lyrics",
+                      "device"
+                    ],
+                    "tall": 88,
+                    "type": "keys"
+                  },
+                  {
+                    "height": 12,
+                    "type": "space"
+                  },
+                  {
+                    "bottom": 0,
+                    "children": [
+                      {
+                        "style": "dots",
+                        "type": "folders"
+                      }
+                    ],
+                    "type": "scroll",
+                    "weight": 1
+                  },
+                  {
+                    "type": "nav"
+                  }
+                ],
+                "type": "column"
+              }
+            ],
+            "icon": "play",
+            "id": "now",
+            "label": "Song",
+            "type": "page"
+          }
+        ]
+      }
+    }
+  }
+]

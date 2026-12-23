@@ -7,5 +7,6 @@
   "author": "Openify + Tunotron",
   "main": "main.lua",
   "permissions": ["playback:read", "library:read", "ui:topbar", "ui:settings", "storage"],
+  "platforms": ["pc"],
   "requires": []
 }

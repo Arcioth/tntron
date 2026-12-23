@@ -7,5 +7,6 @@
   "author": "tntron",
   "main": "main.lua",
   "permissions": ["ui:sidebar", "storage", "notify"],
+  "platforms": ["pc"],
   "requires": []
 }

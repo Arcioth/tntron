@@ -1,0 +1,11 @@
+{
+  "id": "tntron.design-cover",
+  "name": "Cover Design",
+  "version": "1.0.0",
+  "api_version": "1.0",
+  "description": "The cover fills the whole screen.",
+  "author": "tntron",
+  "main": "main.lua",
+  "permissions": ["designs:register"],
+  "platforms": ["android"]
+}

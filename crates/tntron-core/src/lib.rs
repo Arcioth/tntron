@@ -22,11 +22,11 @@ pub use engine::{
     run_core_runtime, CoreCommand, CoreState, CoreUpdate, FolderCard, ToastItem, UiSnapshot,
 };
 pub use ext_api::{
-    ExtFolderSummary, ExtHostCommand, ExtLibraryCtx, ExtPlaybackCtx, ExtRegisteredTheme,
+    ExtFolderSummary, ExtHostCommand, ExtLibraryCtx, ExtPlaybackCtx, ExtRegisteredDesign, ExtRegisteredTheme,
     ExtSettingsPanel, ExtSidebarTab, ExtSlotBadge, ExtTrackSummary, ExtWidget, ExtensionCardInfo,
     ExtensionManifest, API_VERSION, VALID_PERMISSIONS,
 };
-pub use extensions::ExtensionHost;
+pub use extensions::{designs_in, ExtensionHost};
 pub use ipc::{
     default_socket_path, default_status_path, IpcCommand, IpcExtensionItem, IpcLibraryData,
     IpcLibraryFolder, IpcLibraryTrack, IpcQueryKind, IpcResponse, IpcThemeItem, McBridgeHandle,
