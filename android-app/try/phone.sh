@@ -4,11 +4,13 @@
 set -e
 API=${1:-35}; W=${2:-1080}; H=${3:-2340}; DPI=${4:-480}
 SDK=${ANDROID_HOME:?}; BIN=$SDK/cmdline-tools/latest/bin; IMAGE="system-images;android-$API;google_apis;x86_64"
+# The tools look in different places when nobody tells them.
+export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 yes | "$BIN/sdkmanager" emulator platform-tools "$IMAGE" >/dev/null || true
 echo no | "$BIN/avdmanager" create avd -f -n try -k "$IMAGE" >/dev/null
-C=~/.android/avd/try.avd/config.ini; [ -f "$C" ] || C=$(find ~ -path '*try.avd/config.ini' 2>/dev/null | head -1)
+C=$ANDROID_AVD_HOME/try.avd/config.ini
 sed -i '/^hw.lcd\|^hw.ramSize\|^disk.dataPartition.size\|^hw.keyboard=/d' "$C"
 printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=3072\ndisk.dataPartition.size=4G\nhw.keyboard=yes\n' "$W" "$H" "$DPI" >> "$C"
 nohup "$SDK/emulator/emulator" -avd try -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none > phone.log 2>&1 &
