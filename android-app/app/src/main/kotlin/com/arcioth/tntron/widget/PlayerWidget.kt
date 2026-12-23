@@ -99,24 +99,26 @@ class PlayerWidget : AppWidgetProvider() {
             }
         }
 
-        private fun views(hub: Hub, art: WidgetArt, c: Cover?, size: SizeF): RemoteViews {
+        private fun views(hub: Hub, art: WidgetArt, c0: Cover?, size: SizeF): RemoteViews {
             val app = hub.app; val n = hub.state.now; val s = n.song
-            val tall = size.height >= 116; val narrow = size.width < 200
-            val v = RemoteViews(app.packageName, if (tall) R.layout.widget_tall else R.layout.widget_low)
+            val tall = size.height >= 116; val narrow = size.width < 220; val square = tall && narrow
+            val v = RemoteViews(app.packageName, if (square) R.layout.widget_square else if (tall) R.layout.widget_tall else R.layout.widget_low)
             v.setInt(android.R.id.background, "setColorFilter", art.ink.ground)
+            val c = c0 ?: coverOf("", null, Pixels.blank("tntron"))
             // Nothing bigger than needed: pictures travel to the home screen with every change.
-            val side = size.height.coerceAtMost(if (narrow && tall) size.width * .42f else 210f)
-            v.setImageViewBitmap(R.id.cover, art.cover(c ?: coverOf("", null, Pixels.blank("tntron")), side).asAndroidBitmap())
+            v.setImageViewBitmap(R.id.cover, (if (square) art.top(c, size.width, (size.height - 90f).coerceAtLeast(30f)) else art.cover(c, size.height.coerceAtMost(210f))).asAndroidBitmap())
             v.setViewVisibility(R.id.cover, if (narrow && !tall) View.GONE else View.VISIBLE)
-            val used = if (narrow && !tall) 0f else size.height * art.coverShape
-            val room = size.width - used - if (tall) 24f else 12f + 8f + 56f * 2 + 8f
+            val room = size.width - if (square) 20f else if (tall) size.height * art.coverShape + 24f else (if (narrow) 0f else size.height * art.coverShape) + 12f + 8f + 56f * 2 + 8f
             val title = s?.title ?: if (hub.state.device == Device.PC && !hub.state.link.connected) hub.state.link.label else "tntron"
             val sub = note.ifEmpty { s?.artist?.ifEmpty { null } ?: if (s == null) (if (hub.state.device == Device.PC) "Nothing is playing there" else "Tap play for your music") else "" }
-            v.setImageViewBitmap(R.id.title, art.title(title, room.coerceAtLeast(48f), tall).asAndroidBitmap())
+            v.setImageViewBitmap(R.id.title, art.title(title, room.coerceAtLeast(48f), tall && !square).asAndroidBitmap())
+            // Two keys are all that fits into the smallest one.
+            if (!tall) v.setViewVisibility(R.id.words, if (room < 60) View.GONE else View.VISIBLE)
             v.setContentDescription(R.id.title, if (s != null && s.artist.isNotEmpty()) "$title by ${s.artist}" else title)
-            v.setTextViewText(R.id.artist, sub); v.setTextColor(R.id.artist, art.ink.muted); v.setViewVisibility(R.id.artist, if (sub.isEmpty()) if (tall) View.INVISIBLE else View.GONE else View.VISIBLE)
+            v.setTextViewText(R.id.artist, sub); v.setTextColor(R.id.artist, art.ink.muted)
+            v.setViewVisibility(R.id.artist, if (square && note.isEmpty() && size.height < 190) View.GONE else if (sub.isEmpty()) if (tall && !square) View.INVISIBLE else View.GONE else View.VISIBLE)
             for ((id, icon, hot) in listOf(Triple(R.id.play, if (n.playing) "pause" else "play", true), Triple(R.id.next, "next", false))) {
-                v.setImageViewBitmap(id, art.key(icon, hot, if (tall) 64f else 56f).asAndroidBitmap())
+                v.setImageViewBitmap(id, art.key(icon, hot, if (tall && !square) 64f else 56f).asAndroidBitmap())
                 v.setInt(id, "setBackgroundColor", art.field(hot))
                 v.setContentDescription(id, when (icon) { "play" -> "Play"; "pause" -> "Pause"; else -> "Next song" })
                 v.setOnClickPendingIntent(id, PendingIntent.getBroadcast(app, if (hot) 11 else 12, Intent(app, PlayerWidget::class.java).setAction(if (hot) TOGGLE else NEXT), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

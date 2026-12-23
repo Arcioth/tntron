@@ -49,6 +49,9 @@ class WidgetArt(design: Design, val ink: Palette, private val screen: Density, p
         return b
     }
 
+    /** One square of a picture, on whole screen dots so that no lines show between them. */
+    private fun DrawScope.square(x: Int, y: Int, u: Float, c: Color, alpha: Float) { val l = (x * u).roundToInt(); val t = (y * u).roundToInt(); drawRect(c, Offset(l.toFloat(), t.toFloat()), Size(((x + 1) * u).roundToInt() - l.toFloat(), ((y + 1) * u).roundToInt() - t.toFloat()), alpha) }
+
     /** How much wider than high the cover is, with the room around it. */
     val coverShape: Float get() = when (skin.family) { "pixel" -> 1.2f; "cover" -> 1.25f; else -> 1f }
 
@@ -60,8 +63,8 @@ class WidgetArt(design: Design, val ink: Palette, private val screen: Density, p
                 val n = Pixels.N; val u = s / n; val loose = 8
                 for (y in 0 until n) for (x in 0 until n) {
                     val e = (x - (n - 1 - loose)).coerceAtLeast(0) / loose.toFloat(); val r = noise(x, y); val col = Color(c.pixels[y * n + x])
-                    if (r < e * .82f) { val far = (noise(y, x) * e * 5.4f).roundToInt(); if (far > 0) drawRect(col, Offset((x + far) * u, y * u), Size(u + .5f, u + .5f), (1 - e * .45f) * if (r < e * .3f) .45f else 1f) }
-                    else drawRect(col, Offset(x * u, y * u), Size(u + .5f, u + .5f))
+                    if (r < e * .82f) { val far = (noise(y, x) * e * 5.4f).roundToInt(); if (far > 0) square(x + far, y, u, col, (1 - e * .45f) * if (r < e * .3f) .45f else 1f) }
+                    else square(x, y, u, col, 1f)
                 }
             }
             "cover" -> { fill(c.art ?: c.drawn, Rect(Offset.Zero, size), c.art == null); drawRect(Brush.horizontalGradient(.45f to Color.Transparent, 1f to Color(ink.ground))) }
@@ -71,6 +74,17 @@ class WidgetArt(design: Design, val ink: Palette, private val screen: Density, p
                 if (skin.family == "disc") drawCircle(Color(ink.ground), s * .075f, box.center)
             }
         }
+    }
+
+    /** The cover across the top of a small square widget. */
+    fun top(c: Cover, w: Float, h: Float): ImageBitmap = picture(w, h) {
+        if (skin.family == "pixel") {
+            val n = Pixels.N; val u = size.width / n; val rows = (size.height / u).toInt() + 1; val from = ((n - rows) / 2).coerceAtLeast(0); val loose = 5
+            for (y in 0 until rows.coerceAtMost(n)) for (x in 0 until n) {
+                val e = (y - (rows - 1 - loose)).coerceAtLeast(0) / loose.toFloat(); val r = noise(x, y)
+                square(x, y, u, Color(c.pixels[(from + y) * n + x]), if (r < e * .7f) .25f * (1 - e) else 1f)
+            }
+        } else { fill(c.art ?: c.drawn, sharp = c.art == null); drawRect(Brush.verticalGradient(.5f to Color.Transparent, 1f to Color(ink.ground))) }
     }
 
     /** The title in the design's letters, at most [w] wide. */
