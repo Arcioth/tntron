@@ -119,7 +119,7 @@ public final class StreamConfig {
     /** True when the endpoint is something RootEncoder's generic client can publish to. */
     public static boolean isSupportedUrl(String url) {
         if (url == null) return false;
-        String u = url.trim().toLowerCase();
+        String u = url.trim().toLowerCase(java.util.Locale.ROOT);
         return u.startsWith("rtmp://") || u.startsWith("rtmps://")
                 || u.startsWith("rtsp://") || u.startsWith("rtsps://")
                 || u.startsWith("srt://") || u.startsWith("udp://");
@@ -146,7 +146,7 @@ public final class StreamConfig {
             String k = youtubeKey == null ? "" : youtubeKey.trim();
             if (k.isEmpty()) return "Paste your YouTube stream key first";
             if (k.matches(".*\\s.*")) return "A YouTube stream key has no spaces — paste it again";
-            String lower = k.toLowerCase();
+            String lower = k.toLowerCase(java.util.Locale.ROOT);
             if (lower.contains("://") && !lower.startsWith("rtmp://") && !lower.startsWith("rtmps://")) {
                 return "YouTube ingest URLs start with rtmp:// or rtmps://";
             }

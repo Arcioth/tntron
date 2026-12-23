@@ -471,6 +471,10 @@ pub enum ExtHostCommand {
         patch: serde_json::Value,
     },
     AndroidRefresh,
+    AndroidForgetPhone {
+        id: String,
+    },
+    AndroidStopPairing,
     AndroidBtConnect {
         device_path: String,
     },

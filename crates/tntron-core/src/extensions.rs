@@ -1037,6 +1037,8 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
                 | ExtHostCommand::AndroidRefresh
                 | ExtHostCommand::AndroidBtConnect { .. }
                 | ExtHostCommand::AndroidBtDisconnect { .. }
+                | ExtHostCommand::AndroidForgetPhone { .. }
+                | ExtHostCommand::AndroidStopPairing
                 | ExtHostCommand::AndroidBtReverseAudio { .. }
                 | ExtHostCommand::AndroidBtDiscoverable { .. }
                 | ExtHostCommand::AndroidMedia { .. }
@@ -1791,6 +1793,30 @@ fn install_sdk(lua: &Lua, bridge: &SharedBridge, platform: &str) -> mlua::Result
                 let mut b = br.lock().map_err(|_| mlua::Error::RuntimeError("lock".into()))?;
                 b.require_perm("android:link")?;
                 b.pending_cmds.push(ExtHostCommand::AndroidRefresh);
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let br = Arc::clone(bridge);
+        android.set(
+            "forget_phone",
+            lua.create_function(move |_, id: String| {
+                let mut b = br.lock().map_err(|_| mlua::Error::RuntimeError("lock".into()))?;
+                b.require_perm("android:link")?;
+                b.pending_cmds.push(ExtHostCommand::AndroidForgetPhone { id });
+                Ok(())
+            })?,
+        )?;
+    }
+    {
+        let br = Arc::clone(bridge);
+        android.set(
+            "stop_pairing",
+            lua.create_function(move |_, ()| {
+                let mut b = br.lock().map_err(|_| mlua::Error::RuntimeError("lock".into()))?;
+                b.require_perm("android:link")?;
+                b.pending_cmds.push(ExtHostCommand::AndroidStopPairing);
                 Ok(())
             })?,
         )?;
@@ -3632,7 +3658,7 @@ end
 
         let bridge = AndroidBridgeHandle::new(crate::storage::AndroidLinkConfig::default());
         let mut host = ExtensionHost::new();
-        host.set_android_bridge(bridge);
+        host.set_android_bridge(bridge.clone());
         host.discover(&dir);
 
         let pb = test_pb();
@@ -3671,6 +3697,26 @@ end
             c,
             ExtHostCommand::AndroidSetSink { sink_name } if sink_name == "bluez_output.test"
         )));
+
+        // A code that is shown comes first in the panel, and phones can be refused and forgotten there.
+        let panel = |host: &ExtensionHost| serde_json::to_string(&host.settings_panels).unwrap();
+        assert!(panel(&host).contains("this PC shows a code the first time"), "{}", panel(&host));
+        let (name, code) = bridge.pairing().ask("p-1", "Test phone", std::time::Instant::now()).unwrap();
+        host.dispatch_event("phoneLink", &pb, &lib, &storage);
+        let now = panel(&host);
+        assert!(now.contains(&crate::phone::spaced(&code)) && now.contains(&name.to_uppercase()), "{now}");
+        let mut press = |id: &str| host.dispatch_action("tntron.android-link", id, serde_json::Value::Bool(true), &pb, &lib, &storage);
+        assert!(press("stop_pairing").iter().any(|(_, c)| matches!(c, ExtHostCommand::AndroidStopPairing)));
+        assert!(press("forget:p-1").iter().any(|(_, c)| matches!(c, ExtHostCommand::AndroidForgetPhone { id } if id == "p-1")));
+
+        bridge.pairing().stop();
+        bridge.update_config(crate::storage::AndroidLinkConfig {
+            phones: vec![crate::storage::LinkedPhone { id: "p-1".into(), name: "Test phone".into(), key: "secret-key".into(), since: 1 }],
+            ..Default::default()
+        });
+        host.dispatch_event("phoneLink", &pb, &lib, &storage);
+        let now = panel(&host);
+        assert!(now.contains("Test phone") && now.contains("forget:p-1") && !now.contains("secret-key"), "{now}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -444,10 +444,10 @@ fun SoundSlider(what: String, m: Modifier = Modifier) {
     val n = app.now; val x = acts; val s = n.sound
     when (what) {
         "pitch" -> Slide("Pitch", (s.pitch + 12) / 24, signed(s.pitch), m, if (skin.family == "soft") "lyrics" else "", .5f, 24) { x.sound(s.copy(pitch = (it * 24 - 12).roundToInt().toFloat())) }
-        "spatial" -> Slide("8D turns", if (s.spatial) (s.spatialHz - .02f) / .38f else 0f, if (s.spatial) "%.2f a second".format(s.spatialHz) else "Off", m, if (skin.family == "soft") "swap" else "") { x.sound(s.copy(spatial = it > .02f, spatialHz = ((.02f + it * .38f) * 100).roundToInt() / 100f)) }
+        "spatial" -> Slide("8D turns", if (s.spatial) (s.spatialHz - .02f) / .38f else 0f, if (s.spatial) fmt("%.2f a second", s.spatialHz) else "Off", m, if (skin.family == "soft") "swap" else "") { x.sound(s.copy(spatial = it > .02f, spatialHz = ((.02f + it * .38f) * 100).roundToInt() / 100f)) }
         "volume" -> Slide("Volume", n.volume / 100f, "${n.volume}", m, if (skin.family == "soft") "volume" else "") { x.volume((it * 100).roundToInt()) }
         // From half to double speed in steps of 0.05; one is where the coloured part starts.
-        else -> Slide("Speed", (s.speed - .5f) / 1.5f, "%.2f".format(s.speed), m, if (skin.family == "soft") "speed" else "", if (skin.family == "pixel") 0f else 1 / 3f, 30) { x.sound(s.copy(speed = ((.5f + it * 1.5f) * 20).roundToInt() / 20f)) }
+        else -> Slide("Speed", (s.speed - .5f) / 1.5f, fmt("%.2f", s.speed), m, if (skin.family == "soft") "speed" else "", if (skin.family == "pixel") 0f else 1 / 3f, 30) { x.sound(s.copy(speed = ((.5f + it * 1.5f) * 20).roundToInt() / 20f)) }
     }
 }
 

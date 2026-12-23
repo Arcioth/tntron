@@ -38,6 +38,7 @@ use crate::library::{
     LruCache, LyricLine, MetadataPatch, Scanner, Track, TrackAnalysis,
 };
 use crate::network;
+use crate::phone;
 use crate::storage::{
     default_extensions_dir, default_popup_config_path, default_preferences_export_path,
     default_state_path, default_tnt_dir, export_full_tnt_bundle, format_tnt_share_json,
@@ -46,6 +47,8 @@ use crate::storage::{
     PopupPlayerConfig, ProfileConfig, ProfileTrackStat, ReactiveUiConfig, SpeedPreset, TrackSort,
     TransparencyConfig, AndroidLinkConfig,
 };
+
+mod phone_link;
 
 #[derive(Debug, Clone)]
 pub enum AsyncExtJob {
@@ -70,6 +73,8 @@ pub enum AsyncExtJob {
     YtPlay {
         url: String,
         title: Option<String>,
+        artist: Option<String>,
+        at: f64,
     },
     YtDownload {
         url: String,
@@ -82,8 +87,20 @@ pub struct ExtAsyncResult {
     pub ext_id: String,
     pub event_name: String,
     pub payload: serde_json::Value,
-    pub stream_play: Option<(String, String)>,
+    pub stream_play: Option<StreamPlay>,
     pub rescan_after: bool,
+}
+
+/// A stream that is ready to be played.
+#[derive(Debug, Clone, Default)]
+pub struct StreamPlay {
+    pub url: String,
+    pub title: String,
+    pub artist: Option<String>,
+    /// The page it came from.
+    pub page: String,
+    /// Where to start, in seconds.
+    pub at: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -113,6 +130,8 @@ pub struct CommandEffects {
     pub open_ext_tab: Option<(String, String)>,
     pub clipboard_copy: Option<String>,
     pub clipboard_paste_ext: Option<String>,
+    /// Desktop notifications: heading, text and how many milliseconds they stay.
+    pub notify: Vec<(String, String, u32)>,
 }
 
 #[derive(Debug, Clone)]
@@ -122,6 +141,10 @@ pub enum CoreCommand {
     Reload,
     PlayEntryIndex(usize),
     PlayPath(PathBuf),
+    /// The same, but not from the beginning.
+    PlayPathAt { path: PathBuf, at: f64 },
+    /// Plays these songs as a list, beginning with `start`.
+    PlayList { paths: Vec<PathBuf>, start: Option<PathBuf>, shuffle: bool },
     PlayAllInDir { shuffle: bool },
     PlayFolder { path: PathBuf, shuffle: bool },
     PlayFavorites { shuffle: bool },
@@ -381,6 +404,18 @@ pub struct CoreState {
     stats_tick_divider: u8,
     pending_profile_import: Option<ProfileConfig>,
     dirty_persist: bool,
+    /// Where the next song starts, and whether the player still has a start position from the last one.
+    start_at: Option<f64>,
+    start_is_set: bool,
+    /// The stream that was started last and the page it came from.
+    stream_from: Option<(PathBuf, String)>,
+    /// The message that shows a code for a phone.
+    pairing_toast: Option<u64>,
+    /// Songs whose tags were asked for by somebody who does not open their folder here.
+    tags_asked: HashMap<PathBuf, Instant>,
+    all_tags_asked: bool,
+    /// How many of them are still to come, and when the last ones came.
+    tags_left: (usize, Instant),
 }
 
 impl CoreState {
@@ -469,8 +504,16 @@ impl CoreState {
             stats_tick_divider: 0,
             pending_profile_import: None,
             dirty_persist: false,
+            start_at: None,
+            start_is_set: false,
+            stream_from: None,
+            pairing_toast: None,
+            tags_asked: HashMap::new(),
+            all_tags_asked: false,
+            tags_left: (0, Instant::now()),
         };
         state.migrate_legacy_listening_stats();
+        state.name_this_pc();
 
         state.refresh_root_folders();
         state.refresh_all_tracks();
@@ -496,17 +539,25 @@ impl CoreState {
     }
 
     pub fn push_toast(&mut self, msg: impl Into<String>, is_error: bool) {
+        self.push_toast_for(msg, is_error, Duration::from_secs(if is_error { 5 } else { 3 }));
+    }
+
+    /// The same for as long as it takes. Returns the number it can be taken back with.
+    fn push_toast_for(&mut self, msg: impl Into<String>, is_error: bool, stay: Duration) -> u64 {
         let id = self.next_toast_id;
         self.next_toast_id += 1;
         self.toasts.push(ToastItem {
             id,
             message: msg.into(),
             is_error,
-            expires_at: Instant::now() + Duration::from_secs(if is_error { 5 } else { 3 }),
+            expires_at: Instant::now() + stay,
         });
         if self.toasts.len() > 4 {
-            self.toasts.remove(0);
+            // A code somebody is typing in stays readable.
+            let old = self.toasts.iter().position(|t| Some(t.id) != self.pairing_toast).unwrap_or(0);
+            self.toasts.remove(old);
         }
+        id
     }
 
     pub fn mark_dirty_and_save(&mut self) {
@@ -873,13 +924,19 @@ impl CoreState {
 
     pub fn handle_ext_async_result(&mut self, res: ExtAsyncResult) -> CommandEffects {
         let mut fx = CommandEffects::default();
-        if let Some((stream_url, title)) = res.stream_play {
-            let mut tr = Track::new(PathBuf::from(stream_url));
-            tr.title = title;
-            tr.artist = "YouTube".into();
+        if let Some(play) = res.stream_play {
+            let mut tr = Track::new(PathBuf::from(play.url));
+            tr.title = play.title;
+            tr.artist = play.artist.filter(|a| !a.trim().is_empty()).unwrap_or_else(|| "YouTube".into());
+            self.stream_from = Some((tr.path.clone(), play.page));
+            self.start_at = (play.at > 0.0).then_some(play.at);
             let arc = Arc::new(tr);
             let cmd = self.start_track(arc, None);
             self.emit_track_start(&mut fx, cmd);
+        } else if res.ext_id == phone_link::FROM_PHONE {
+            // Nobody else would say why nothing plays.
+            let why = res.payload.get("error").and_then(|e| e.as_str()).unwrap_or("it did not work");
+            self.push_toast(format!("YouTube: {why}"), true);
         }
         if res.rescan_after {
             fx.scan_paths = self.load_current_dir();
@@ -1201,7 +1258,7 @@ impl CoreState {
                     fx.ext_jobs.push((ext_id, AsyncExtJob::YtSearch { query }));
                 }
                 ExtHostCommand::NetYtPlay { url, title } => {
-                    fx.ext_jobs.push((ext_id, AsyncExtJob::YtPlay { url, title }));
+                    fx.ext_jobs.push((ext_id, AsyncExtJob::YtPlay { url, title, artist: None, at: 0.0 }));
                 }
                 ExtHostCommand::NetYtDownload { url } => {
                     fx.ext_jobs.push((
@@ -1394,6 +1451,8 @@ impl CoreState {
                 ExtHostCommand::AndroidRefresh => {
                     self.android_bridge.send_cmd(AndroidWorkerCmd::RefreshNow);
                 }
+                ExtHostCommand::AndroidForgetPhone { id } => self.forget_phone(&id, fx),
+                ExtHostCommand::AndroidStopPairing => self.stop_pairing(fx),
                 ExtHostCommand::AndroidBtConnect { device_path } => {
                     self.android_bridge
                         .send_cmd(AndroidWorkerCmd::BtConnect { device_path });
@@ -1658,7 +1717,7 @@ impl CoreState {
     fn exec_export_preferences(&mut self) {
         let path = default_preferences_export_path();
         self.persisted.enabled_extensions = self.ext_host.enabled_ids();
-        match self.persisted.save_atomic(&path) {
+        match self.persisted.for_sharing().save_atomic(&path) {
             Ok(()) => self.push_toast(
                 format!("Exported preferences to {}", path.display()),
                 false,
@@ -1746,8 +1805,12 @@ impl CoreState {
                 // Keep existing local profile/stats by default; prompt once for approval if stats exist.
                 let current_profile = self.persisted.profile.clone();
                 let imported_profile = bundle.state.profile.clone().clamped();
+                let (pc_id, phones) = (self.persisted.android_link.pc_id.clone(), self.persisted.android_link.phones.clone());
                 self.persisted = bundle.state;
                 self.persisted.profile = current_profile;
+                // Which phones may link is this PC's own business, whatever a file says.
+                self.persisted.android_link.pc_id = pc_id;
+                self.persisted.android_link.phones = phones;
                 self.persisted.home_layout = normalize_home_layout(&self.persisted.home_layout);
                 self.dirty_persist = true;
                 self.sort_entries();
@@ -1929,6 +1992,7 @@ impl CoreState {
 
     pub fn apply_metadata_batch(&mut self, batch: Vec<MetadataPatch>) -> bool {
         let mut changed = false;
+        self.tags_left = (self.tags_left.0.saturating_sub(batch.len()), Instant::now());
         for patch in batch {
             if self.metadata_cache.get_immutable(&patch.path).is_none() {
                 self.cache_len = (self.cache_len + 1).min(Self::METADATA_CACHE_CAP);
@@ -2184,6 +2248,14 @@ impl CoreState {
 
     fn emit_track_start(&mut self, fx: &mut CommandEffects, load_cmd: MpvCommand) {
         self.assign_track_targets(fx);
+        // The player keeps a start position for every song after, so it is taken back once this one is open.
+        if let Some(at) = self.start_at.take() {
+            self.clock.sync(at);
+            self.start_is_set = true;
+            fx.mpv_cmds.push(MpvCommand::StartAt(Some(at)));
+        } else if std::mem::take(&mut self.start_is_set) {
+            fx.mpv_cmds.push(MpvCommand::StartAt(None));
+        }
         fx.mpv_cmds.push(load_cmd);
         fx.mpv_cmds.push(MpvCommand::SetPause(false));
         self.dispatch_ext_event("trackChange", fx);
@@ -2321,8 +2393,9 @@ impl CoreState {
         self.active_playlist_dir = None;
         if shuffle {
             self.shuffle_mode = ShuffleMode::On;
-            self.rebuild_shuffle_deck(None);
-            let idx = self.shuffle_deck.pop().unwrap_or(0);
+            let first = start_path.and_then(|sp| self.active_playlist.iter().position(|t| t.path == sp));
+            self.rebuild_shuffle_deck(first);
+            let idx = first.or_else(|| self.shuffle_deck.pop()).unwrap_or(0);
             let track = Arc::clone(&self.active_playlist[idx]);
             Some(self.start_track(track, Some(idx)))
         } else {
@@ -2414,6 +2487,20 @@ impl CoreState {
                     let track = self.resolve_track_arc(&jailed);
                     let cmd = self.start_track(track, pl_idx);
                     self.emit_track_start(&mut fx, cmd);
+                }
+            }
+            CoreCommand::PlayPathAt { path, at } => {
+                self.start_at = Some(at);
+                fx = self.handle_command(CoreCommand::PlayPath(path));
+                self.start_at = None;
+            }
+            CoreCommand::PlayList { paths, start, shuffle } => {
+                let inside = |p: &PathBuf| resolve_in_jail(&self.music_root, p);
+                let start = start.as_ref().and_then(inside);
+                let paths: Vec<PathBuf> = paths.iter().filter_map(inside).collect();
+                match self.play_path_list(&paths, start.as_deref(), shuffle) {
+                    Some(mc) => self.emit_track_start(&mut fx, mc),
+                    None => self.push_toast("None of these songs can be played here", true),
                 }
             }
             CoreCommand::PlayFolder { path, shuffle } => {
@@ -3088,7 +3175,14 @@ impl CoreState {
                 self.toasts.retain(|t| t.id != id);
             }
             CoreCommand::IpcQuery { req, reply } => {
-                let resp = self.handle_ipc_query(req);
+                let search = matches!(&req, IpcQueryKind::GetLibrary { query: Some(q), .. } if !q.trim().is_empty());
+                let mut resp = match self.answer_phone(req, &mut fx) {
+                    Ok(resp) => resp,
+                    Err(req) => self.handle_ipc_query(req),
+                };
+                if let Some(lib) = &mut resp.library {
+                    lib.pending = self.read_missing_tags(&lib.tracks, search, &mut fx);
+                }
                 if let Ok(mut g) = reply.lock() {
                     if let Some(tx) = g.take() {
                         let _ = tx.send(resp);
@@ -3225,6 +3319,9 @@ impl CoreState {
                 query,
                 folder,
                 limit,
+                offset,
+                favorites,
+                here,
             } => {
                 let max_items = limit.unwrap_or(150).clamp(1, 500);
                 let q = query
@@ -3249,14 +3346,11 @@ impl CoreState {
                     .filter(|s| !s.is_empty())
                     .and_then(|f| resolve_in_jail(&self.music_root, Path::new(f)));
 
-                let mut matched: Vec<IpcLibraryTrack> = Vec::new();
-                for t in &self.all_library_tracks {
-                    if let Some(ref fdir) = folder_filter {
-                        if !t.path.starts_with(fdir) {
-                            continue;
-                        }
+                let fits = |t: &Track| {
+                    if folder_filter.as_ref().is_some_and(|f| if here { t.path.parent() != Some(f) } else { !t.path.starts_with(f) }) {
+                        return false;
                     }
-                    if let Some(ref needle) = q {
+                    q.as_ref().is_none_or(|needle| {
                         let hay = format!(
                             "{} {} {} {}",
                             t.title.to_ascii_lowercase(),
@@ -3264,23 +3358,31 @@ impl CoreState {
                             t.album.to_ascii_lowercase(),
                             t.path.display().to_string().to_ascii_lowercase()
                         );
-                        if !hay.contains(needle) {
-                            continue;
-                        }
-                    }
-                    matched.push(IpcLibraryTrack {
-                        title: t.title.clone(),
-                        artist: t.artist.clone(),
-                        album: t.album.clone(),
-                        path: t.path.display().to_string(),
-                        duration: t.duration_sec,
-                        bpm: t.bpm,
-                        is_favorite: self.persisted.favorites.contains(&t.path),
-                    });
-                    if matched.len() >= max_items {
-                        break;
-                    }
-                }
+                        hay.contains(needle)
+                    })
+                };
+                let item = |t: &Arc<Track>| IpcLibraryTrack {
+                    title: t.title.clone(),
+                    artist: t.artist.clone(),
+                    album: t.album.clone(),
+                    path: t.path.display().to_string(),
+                    duration: t.duration_sec,
+                    bpm: t.bpm,
+                    is_favorite: self.persisted.favorites.contains(&t.path),
+                };
+                // One more than fits tells whether there is more.
+                let take = max_items + 1;
+                let skip = offset.unwrap_or(0);
+                let mut matched: Vec<IpcLibraryTrack> = if favorites {
+                    let by_path: HashMap<&Path, &Arc<Track>> =
+                        self.all_library_tracks.iter().map(|t| (t.path.as_path(), t)).collect();
+                    let starred = self.persisted.favorites.iter().filter_map(|p| by_path.get(p.as_path()));
+                    starred.filter(|t| fits(t)).skip(skip).take(take).map(|t| item(t)).collect()
+                } else {
+                    self.all_library_tracks.iter().filter(|t| fits(t)).skip(skip).take(take).map(item).collect()
+                };
+                let more = matched.len() > max_items;
+                matched.truncate(max_items);
 
                 IpcResponse {
                     ok: true,
@@ -3290,6 +3392,10 @@ impl CoreState {
                         folders,
                         tracks: matched,
                         total_tracks: self.all_library_tracks.len(),
+                        more,
+                        pending: false,
+                        root: self.music_root.display().to_string(),
+                        loose: self.all_library_tracks.iter().filter(|t| t.path.parent() == Some(&self.music_root)).count(),
                     }),
                     ..Default::default()
                 }
@@ -3348,12 +3454,19 @@ impl CoreState {
                     ..Default::default()
                 }
             }
-            IpcQueryKind::GetAndroidStatus => IpcResponse {
-                ok: true,
-                status: Some(TntronStatus::from_state(self)),
-                android: Some(self.android_bridge.status_snapshot()),
-                ..Default::default()
-            },
+            IpcQueryKind::GetAndroidStatus => {
+                let mut android = self.android_bridge.status_snapshot();
+                // The code for a new phone is to be read on this PC's screen and nowhere else.
+                android.pairing = None;
+                IpcResponse {
+                    ok: true,
+                    status: Some(TntronStatus::from_state(self)),
+                    android: Some(android),
+                    ..Default::default()
+                }
+            }
+            IpcQueryKind::GetLyrics => IpcResponse { lyrics: Some(self.all_lyrics()), ..IpcResponse::fine() },
+            _ => IpcResponse::refuse("invalid command JSON"),
         }
     }
 
@@ -3495,6 +3608,11 @@ impl CoreState {
                     self.emit_track_start(&mut fx, c);
                 } else {
                     self.dispatch_ext_event("playbackStateChange", &mut fx);
+                }
+            }
+            MpvActorEvent::Event(MpvEvent::FileLoaded) => {
+                if std::mem::take(&mut self.start_is_set) {
+                    fx.mpv_cmds.push(MpvCommand::StartAt(None));
                 }
             }
             MpvActorEvent::Closed => {
@@ -4509,8 +4627,11 @@ pub async fn run_core_runtime(
     let status_watch_rx_android_tcp = status_watch_rx.clone();
     let mc_bridge_for_android = state.mc_bridge.clone();
     let android_bridge_tcp = state.android_bridge.clone();
+    let music_root_for_phones = state.music_root.clone();
+    tokio::spawn(phone::run_discovery(state.android_bridge.clone()));
     tokio::spawn(async move {
         run_android_tcp_server(
+            music_root_for_phones,
             cmd_tx_for_android_tcp,
             status_watch_rx_android_tcp,
             bcast_android,
@@ -4742,6 +4863,9 @@ async fn apply_effects(
     for (ext_id, job) in fx.ext_jobs {
         spawn_ext_async_job(ext_id, job, ext_async_tx.clone());
     }
+    for (summary, body, ms) in fx.notify {
+        network::spawn_desktop_notification_for(summary, body, ms);
+    }
 }
 
 fn spawn_ext_async_job(ext_id: String, job: AsyncExtJob, tx: mpsc::Sender<ExtAsyncResult>) {
@@ -4898,7 +5022,7 @@ fn spawn_ext_async_job(ext_id: String, job: AsyncExtJob, tx: mpsc::Sender<ExtAsy
                     rescan_after: false,
                 },
             },
-            AsyncExtJob::YtPlay { url, title } => match network::resolve_ytdlp_stream_url(&url).await
+            AsyncExtJob::YtPlay { url, title, artist, at } => match network::resolve_ytdlp_stream_url(&url).await
             {
                 Ok(stream_url) => ExtAsyncResult {
                     ext_id,
@@ -4907,10 +5031,13 @@ fn spawn_ext_async_job(ext_id: String, job: AsyncExtJob, tx: mpsc::Sender<ExtAsy
                         "ok": true,
                         "title": title.clone().unwrap_or_else(|| "YouTube Stream".into()),
                     }),
-                    stream_play: Some((
-                        stream_url,
-                        title.unwrap_or_else(|| "YouTube Stream".into()),
-                    )),
+                    stream_play: Some(StreamPlay {
+                        url: stream_url,
+                        title: title.unwrap_or_else(|| "YouTube Stream".into()),
+                        artist,
+                        page: url,
+                        at,
+                    }),
                     rescan_after: false,
                 },
                 Err(e) => ExtAsyncResult {
@@ -5290,10 +5417,11 @@ mod tests {
             ext_id: "openify.yt-dlp".into(),
             event_name: "ytPlaying".into(),
             payload: serde_json::json!({ "ok": true, "title": "YT Live" }),
-            stream_play: Some((
-                "https://rr1---sn-example.googlevideo.com/videoplayback?id=1".into(),
-                "YT Live".into(),
-            )),
+            stream_play: Some(StreamPlay {
+                url: "https://rr1---sn-example.googlevideo.com/videoplayback?id=1".into(),
+                title: "YT Live".into(),
+                ..Default::default()
+            }),
             rescan_after: false,
         });
         assert!(fx_yt.stream_analysis_target.is_some());

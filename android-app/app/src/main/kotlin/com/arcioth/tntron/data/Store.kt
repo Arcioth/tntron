@@ -54,5 +54,5 @@ class Store(c: Context) {
     fun words(s: Song): Lyrics? = read("words/" + name(s))?.let { Lrc.parse(it.substringAfter('\n'), it.substringBefore('\n')) }
     fun words(s: Song, l: Lyrics) { File(dir, "words").mkdirs(); write("words/" + name(s), l.from + "\n" + Lrc.write(l)) }
     fun forgetWords(s: Song) { File(dir, "words/" + name(s)).delete() }
-    private fun name(s: Song) = java.security.MessageDigest.getInstance("SHA-256").digest((s.artist + "\n" + s.title + "\n" + s.durationMs / 5000).lowercase().toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+    private fun name(s: Song) = java.security.MessageDigest.getInstance("SHA-256").digest((s.artist + "\n" + s.title + "\n" + s.durationMs / 5000).lowercase().toByteArray()).take(12).joinToString("") { fmt("%02x", it) }
 }

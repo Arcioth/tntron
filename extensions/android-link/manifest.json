@@ -1,9 +1,9 @@
 {
   "id": "tntron.android-link",
   "name": "Android & Bluetooth Link",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api_version": "1.0",
-  "description": "Controls paired Android playback (BlueZ AVRCP), streams reverse Bluetooth audio (A2DP Sink) to PC speakers, switches PipeWire audio outputs/sources, and hosts the LAN/USB companion app bridge.",
+  "description": "Controls paired Android playback (BlueZ AVRCP), streams reverse Bluetooth audio (A2DP Sink) to PC speakers, switches PipeWire audio outputs/sources, and links tntron on your phone over Wi-Fi, Bluetooth or USB.",
   "author": "tntron",
   "main": "main.lua",
   "permissions": [

@@ -94,9 +94,12 @@ data class Sound(
     }
 }
 
+/** Numbers look the same in every language of the phone, also where they are read again later. */
+fun fmt(pattern: String, vararg values: Any): String = String.format(java.util.Locale.ROOT, pattern, *values)
+
 fun clock(ms: Long): String {
     val s = (ms.coerceAtLeast(0) + 200) / 1000
-    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    return if (s >= 3600) fmt("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else fmt("%d:%02d", s / 60, s % 60)
 }
 
 /** +6, 0, −2: with a real minus sign. */
@@ -104,7 +107,7 @@ fun signed(n: Int): String = if (n > 0) "+$n" else if (n < 0) "\u2212${-n}" else
 
 fun signed(n: Float): String {
     val r = Math.round(n * 10)
-    return if (r % 10 == 0) signed(r / 10) else (if (r > 0) "+" else "\u2212") + "%d.%d".format(Math.abs(r) / 10, Math.abs(r) % 10)
+    return if (r % 10 == 0) signed(r / 10) else (if (r > 0) "+" else "\u2212") + fmt("%d.%d", Math.abs(r) / 10, Math.abs(r) % 10)
 }
 
 fun songs(n: Int): String = if (n == 1) "1 song" else "$n songs"

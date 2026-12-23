@@ -32,6 +32,6 @@ object Lrc {
     }
 
     fun write(l: Lyrics): String = l.lines.joinToString("\n") {
-        if (l.synced) "[%02d:%02d.%02d]%s".format(it.ms / 60_000, it.ms / 1000 % 60, it.ms / 10 % 100, it.text) else it.text
+        if (l.synced) fmt("[%02d:%02d.%02d]%s", it.ms / 60_000, it.ms / 1000 % 60, it.ms / 10 % 100, it.text) else it.text
     }
 }

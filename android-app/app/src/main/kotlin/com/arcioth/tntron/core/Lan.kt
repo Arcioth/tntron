@@ -74,11 +74,16 @@ object Lan {
     } catch (e: IOException) { null }
 
     /** Makes the PC show a code. */
-    fun pair(host: String, port: Int, me: String) = talk(host, port, 4000) { say -> say(JSONObject().put("cmd", "pair").put("name", me)).let { if (!it.optBoolean("ok")) throw Refused(it.optString("error", "The PC does not link phones right now")) } }
+    fun pair(host: String, port: Int, id: String, name: String) = talk(host, port, 4000) { say -> say(JSONObject().put("cmd", "pair").put("id", id).put("name", name)).let { if (!it.optBoolean("ok")) throw Refused(it.optString("error", "The PC does not link phones right now")) } }
 
     /** Hands over the code and gets the key this phone uses from now on. */
-    fun code(host: String, port: Int, me: String, code: String): String = talk(host, port, 4000) { say ->
-        val a = say(JSONObject().put("cmd", "pair_code").put("name", me).put("code", code))
+    fun code(host: String, port: Int, id: String, code: String): String = talk(host, port, 4000) { say ->
+        val a = say(JSONObject().put("cmd", "pair_code").put("id", id).put("code", code))
         a.optString("token").ifEmpty { throw Refused(a.optString("error", "This is not the code")) }
     }
+
+    /** The PC may throw this phone's key away. */
+    fun leave(host: String, port: Int, key: String) = try {
+        talk(host, port, 3000) { say -> say(JSONObject().put("cmd", "auth").put("token", key)); say(JSONObject().put("cmd", "unlink")) }; true
+    } catch (e: IOException) { false }
 }

@@ -964,6 +964,11 @@ pub async fn search_ytdlp(query: &str) -> Result<Vec<YtSearchResult>, String> {
     Ok(results)
 }
 
+/// Whether `yt-dlp` is installed, without starting it.
+pub fn has_ytdlp() -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("yt-dlp").is_file()))
+}
+
 /// Resolves direct playable audio stream URL from YouTube via `yt-dlp -f bestaudio -g`.
 pub async fn resolve_ytdlp_stream_url(page_url: &str) -> Result<String, String> {
     let output = Command::new("yt-dlp")
@@ -1021,11 +1026,16 @@ pub async fn download_ytdlp_to_dir(page_url: &str, target_dir: &Path) -> Result<
 
 /// Sends a desktop notification via `notify-send` asynchronously.
 pub fn spawn_desktop_notification(summary: String, body: String) {
+    spawn_desktop_notification_for(summary, body, 3500);
+}
+
+/// The same, shown for `ms` milliseconds.
+pub fn spawn_desktop_notification_for(summary: String, body: String, ms: u32) {
     tokio::spawn(async move {
         let _ = Command::new("notify-send")
             .args([
                 "--app-name=tntron",
-                "--expire-time=3500",
+                &format!("--expire-time={ms}"),
                 &summary,
                 &body,
             ])

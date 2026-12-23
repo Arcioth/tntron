@@ -353,7 +353,7 @@ public final class StreamService extends Service implements ConnectChecker {
             if (relay == null) return;
             if (receiving) {
                 setMusic("With the PC's music");
-            } else if (detail != null && detail.toLowerCase().contains("auth")) {
+            } else if (detail != null && detail.toLowerCase(java.util.Locale.ROOT).contains("auth")) {
                 setMusic("The PC's music needs a link over Wi-Fi once");
             } else {
                 setMusic("Without the PC's music: " + detail);

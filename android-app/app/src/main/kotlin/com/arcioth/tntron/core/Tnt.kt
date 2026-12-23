@@ -70,7 +70,7 @@ object Tnt {
     }
 
     fun write(t: Theme): JSONObject {
-        fun h(c: Int) = "#%06x".format(c and 0xFFFFFF)
+        fun h(c: Int) = fmt("#%06x", c and 0xFFFFFF)
         return JSONObject().put("slug", t.slug).put("label", t.label).put("is_light", t.light).put("base", h(t.base)).put("sidebar", h(t.sidebar)).put("main", h(t.surface)).put("card", h(t.card)).put("card_hover", h(t.cardHover)).put("text", h(t.text)).put("text_sub", h(t.muted)).put("accent", h(t.accent)).put("accent_fg", h(t.onAccent)).put("from", t.from)
     }
 }

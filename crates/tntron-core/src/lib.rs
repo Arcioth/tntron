@@ -10,11 +10,12 @@ pub mod hardware;
 pub mod ipc;
 pub mod library;
 pub mod network;
+pub mod phone;
 pub mod storage;
 
 pub use android::{
     AndroidBridgeHandle, AndroidBridgeStatus, AndroidMediaPlayer, AudioSinkInfo,
-    BluetoothDeviceInfo, BtAudioStreamInfo,
+    BluetoothDeviceInfo, BtAudioStreamInfo, LinkedPhoneInfo, PairingInfo,
 };
 pub use clock::{AbLoop, AudioPreset, DspSettings, LoopMode, PlayState, PlaybackClock, ShuffleMode};
 pub use discord_rpc::DiscordPreview;
@@ -32,6 +33,7 @@ pub use ipc::{
     IpcLibraryFolder, IpcLibraryTrack, IpcQueryKind, IpcResponse, IpcThemeItem, McBridgeHandle,
     McNotice, McTelemetry, McTelemetrySnapshot, PopupTrackItem, TntronStatus,
 };
+pub use phone::PcHello;
 pub use library::{format_mmss, BrowserEntry, Track, TrackAnalysis, TrackId};
 pub use storage::{
     default_extensions_dir, default_full_tnt_export_path, default_popup_config_path,
@@ -39,5 +41,5 @@ pub use storage::{
     parse_tnt_share_json, ButtonPackConfig, DiscordRpcConfig, IconPackConfig, LayoutConfig,
     LinuxDisplayEnv, LogoConfig, MinecraftLinkConfig, PersistentState, PopupPlayerConfig,
     ProfileConfig, ProfileTrackStat, ReactiveUiConfig, SpeedPreset, TrackSort, TransparencyConfig,
-    AndroidLinkConfig,
+    AndroidLinkConfig, LinkedPhone,
 };

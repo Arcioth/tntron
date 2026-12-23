@@ -7,7 +7,7 @@ public final class ThemeColors {
 
     public static int resolveAccent(String slug) {
         if (slug == null) return 0xFF1DB954;
-        switch (slug.toLowerCase()) {
+        switch (slug.toLowerCase(java.util.Locale.ROOT)) {
             case "dark": return 0xFFE4E4E7;
             case "light": return 0xFF64748B;
             case "blue": return 0xFF3B82F6;
@@ -39,6 +39,6 @@ public final class ThemeColors {
         long total = (long) Math.floor(seconds);
         long mins = total / 60;
         long secs = total % 60;
-        return String.format("%d:%02d", mins, secs);
+        return String.format(java.util.Locale.ROOT, "%d:%02d", mins, secs);
     }
 }

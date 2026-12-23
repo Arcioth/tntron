@@ -52,7 +52,7 @@ fun spokes(mode: String, a: AppState, x: Actions): List<Spoke> = when (mode) {
         if (a.link.known) add(Spoke(a.link.label, if (a.link.connected) "Linked over ${a.link.via}" else "Not reachable", icon = "pc") { x.use(Device.PC) })
         else add(Spoke("Find a PC", "On your Wi-Fi, by Bluetooth or USB", icon = "pc") { a.go("link") })
     }
-    "sound" -> { val s = a.now.sound; listOf(Spoke("Bass", value = signed(s.bass)) {}, Spoke("Mid", value = signed(s.mid)) {}, Spoke("Treble", value = signed(s.treble)) {}, Spoke("Speed", value = "%.2f".format(s.speed)) {}, Spoke("Pitch", value = signed(s.pitch)) {}, Spoke("8D", value = if (s.spatial) "%.2f".format(s.spatialHz) else "off") {}) }
+    "sound" -> { val s = a.now.sound; listOf(Spoke("Bass", value = signed(s.bass)) {}, Spoke("Mid", value = signed(s.mid)) {}, Spoke("Treble", value = signed(s.treble)) {}, Spoke("Speed", value = fmt("%.2f", s.speed)) {}, Spoke("Pitch", value = signed(s.pitch)) {}, Spoke("8D", value = if (s.spatial) fmt("%.2f", s.spatialHz) else "off") {}) }
     else -> emptyList()
 }
 

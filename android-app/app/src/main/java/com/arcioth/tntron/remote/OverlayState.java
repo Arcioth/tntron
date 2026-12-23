@@ -94,7 +94,7 @@ public final class OverlayState {
         card = style.card;
         hueLoop = style.hueLoop;
         bassGlow = style.bassGlow;
-        eqStyle = style.eqStyle == null ? "bars" : style.eqStyle.trim().toLowerCase();
+        eqStyle = style.eqStyle == null ? "bars" : style.eqStyle.trim().toLowerCase(java.util.Locale.ROOT);
         this.cover = cover;
     }
 
