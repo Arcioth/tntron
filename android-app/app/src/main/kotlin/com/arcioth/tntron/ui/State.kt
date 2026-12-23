@@ -48,6 +48,8 @@ class Now {
     var loopB by mutableStateOf(-1L)
     var queue by mutableStateOf<List<Song>>(emptyList())
     var queueAt by mutableStateOf(-1)
+    /** Lines of the queue that can be taken out; null when all can. */
+    var loose by mutableStateOf<Set<Int>?>(null)
     var bpm by mutableStateOf(0)
     /** 16 loudness bands (0..1) and the beat, for everything that moves with the music. */
     var bands by mutableStateOf(FloatArray(16))
@@ -78,11 +80,17 @@ class Link {
     /** Set while the PC waits for the code on its screen. */
     var askCode by mutableStateOf<Found?>(null)
     var codeError by mutableStateOf("")
+    /** The phone has not been allowed to use Bluetooth yet. */
+    var askBluetooth by mutableStateOf(false)
     var theme by mutableStateOf<Theme?>(null)
     var outputs by mutableStateOf<List<Output>>(emptyList())
     var folders by mutableStateOf<List<Folder>>(emptyList())
     /** Songs can come from the PC over Wi-Fi or USB, not over Bluetooth. */
     var canStream by mutableStateOf(false)
+    /** Paths of the PC's favourites that are known so far. */
+    var liked by mutableStateOf<Set<String>>(emptySet())
+    /** Songs the PC found for a search. */
+    var search by mutableStateOf(SearchState())
 
     data class Found(val name: String, val host: String, val port: Int, val needsCode: Boolean)
     data class Paired(val name: String, val address: String)
@@ -140,7 +148,9 @@ class AppState {
     /** The music of the device that is being controlled. */
     val library: List<Folder> get() = if (device == Device.PC) link.folders else folders
     fun songsOf(f: Folder): List<Song> = if (f.source == Source.PC) pcSongs[f.id] ?: f.songs else f.songs
-    fun isLiked(s: Song): Boolean = s.id in liked
+    /** The song that lends a folder its picture. */
+    fun face(f: Folder): Song? = songsOf(f).firstOrNull() ?: f.face
+    fun isLiked(s: Song): Boolean = s.id in if (s.source == Source.PC) link.liked else liked
 
     fun go(id: String) {
         sheet = ""
@@ -172,6 +182,8 @@ class AppState {
     var musicFolders by mutableStateOf<List<MusicFolder>>(emptyList())
     var lyricsOnline by mutableStateOf(true)
     var lyricsLang by mutableStateOf("")
+    /** Newer Android versions only show .lrc files in folders the person has opened: 0 no need, 1 not yet, 2 done. */
+    var lyricsFolder by mutableStateOf(0)
     var version by mutableStateOf("")
 }
 
@@ -180,7 +192,7 @@ class ExtPanel(val ext: String, val id: String, val title: String, val icon: Str
 data class ExtBadge(val ext: String, val text: String, val icon: String, val action: String)
 data class MusicFolder(val id: String, val name: String, val count: Int, val on: Boolean)
 
-data class Episode(val id: String, val title: String, val url: String, val date: String, val durationMs: Long, val about: String = "", val playedMs: Long = 0, val done: Boolean = false, val saved: Boolean = false)
+data class Episode(val id: String, val title: String, val url: String, val date: String, val durationMs: Long, val about: String = "", val playedMs: Long = 0, val done: Boolean = false, val saved: Boolean = false, val at: Long = 0)
 data class Podcast(val feed: String, val title: String, val by: String = "", val art: String = "", val episodes: List<Episode> = emptyList(), val following: Boolean = false)
 data class PodcastSearch(val query: String = "", val busy: Boolean = false, val found: List<Podcast> = emptyList(), val error: String = "")
 
@@ -190,7 +202,7 @@ data class Stats(val totalMs: Long = 0, val weekMs: Long = 0, val plays: Int = 0
 data class StreamState(
     val state: String = "off", val message: String = "", val music: String = "", val kbps: Int = 0, val fps: Int = 0,
     val youtube: Boolean = true, val key: String = "", val server: String = "", val height: Int = 720, val fps60: Boolean = false, val portrait: Boolean = true, val bitrate: Int = 4000,
-    val hostMusic: Boolean = true, val deviceAudio: Int = 0, val card: Boolean = true, val lyrics: Boolean = true, val spectrum: Boolean = true, val glow: Boolean = false,
+    val hostMusic: Boolean = true, val musicVolume: Int = 100, val deviceAudio: Int = 0, val card: Boolean = true, val lyrics: Boolean = true, val spectrum: Boolean = true, val glow: Boolean = false, val top: Boolean = false,
 ) {
     val live: Boolean get() = state == "live"
     val busy: Boolean get() = state != "off" && state != "failed"
@@ -212,6 +224,8 @@ interface Actions {
     fun sleep(minutes: Int) {}
     fun loopMark() {}
     fun play(songs: List<Song>, at: Int, shuffle: Boolean = false) {}
+    /** Works before the songs of a PC folder are known. */
+    fun playFolder(folder: Folder, shuffle: Boolean = false) {}
     fun playNext(song: Song) {}
     fun enqueue(song: Song) {}
     fun playAt(index: Int) {}
@@ -225,14 +239,16 @@ interface Actions {
     fun use(device: Device) {}
     /** Continue on the other device at the same second. */
     fun handOff() {}
-    /** Switch this one off and play here instead. */
     fun findPcs() {}
     fun connect(pc: Link.Found) {}
+    /** An address in the network, or the address of a Bluetooth device. */
     fun connectTo(address: String) {}
     fun code(code: String) {}
     fun forgetPc() {}
     fun output(id: String) {}
     fun playHere(song: Song, list: List<Song>) {}
+    /** Looks through everything on the PC, opened or not. */
+    fun pcSearch(query: String) {}
 
     fun design(slug: String) {}
     fun colours(what: String) {}
@@ -243,6 +259,9 @@ interface Actions {
     fun lyricsOnline(on: Boolean) {}
     fun lyricsLang(code: String) {}
     fun findLyrics() {}
+    /** Lets the person open a folder, so that .lrc files in it can be read. */
+    fun lyricsFolder() {}
+    fun allowBluetooth() {}
 
     fun extension(id: String, on: Boolean) {}
     fun extAction(ext: String, action: String, value: Any?) {}

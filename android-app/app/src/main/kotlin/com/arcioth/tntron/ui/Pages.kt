@@ -58,7 +58,7 @@ private fun FolderPage(id: String) {
     LaunchedEffect(id) { x.openFolder(f) }
     val list = a.songsOf(f)
     Page(f.name) {
-        item { PlayKeys(songs(f.count) + list.sumOf { it.durationMs }.let { if (it > 0) ", " + length(it) else "" }, list) }
+        item { PlayKeys(f, songs(f.count) + list.sumOf { it.durationMs }.let { if (it > 0) ", " + length(it) else "" }) }
         if (list.isEmpty() && f.count > 0) item { Note("Getting the songs from ${a.link.label}.") }
         items(list.size, { list[it].id }) { k -> SongLine(list[k], list[k].id == a.now.song?.id, first = k == 0, last = k == list.lastIndex) { x.play(list, k) } }
     }
@@ -70,11 +70,11 @@ fun length(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 6
 private fun short(ms: Long): String = if (ms < 3_600_000) "${ms / 60_000} min" else "%.1f h".format(ms / 3_600_000f)
 
 @Composable
-private fun PlayKeys(note: String, list: List<Song>) {
+private fun PlayKeys(f: Folder, note: String) {
     val x = acts
     Column(Modifier.padding(bottom = if (skin.family == "pixel") 3.dp else 14.dp), Arrangement.spacedBy(8.dp)) {
         Read(note, if (skin.family == "disc") 24f else 15f, Modifier.padding(horizontal = (skin.side + if (skin.grouped) 4 else 0).dp))
-        Keys(2, 2) { k, w -> if (k == 0) Key("play", "Play", w, hot = true, height = 64f, enabled = list.isNotEmpty()) { x.play(list, 0) } else Key("shuffle", "Mix", w, height = 64f, enabled = list.isNotEmpty()) { x.play(list, list.indices.random(), true) } }
+        Keys(2, 2) { k, w -> if (k == 0) Key("play", "Play", w, hot = true, height = 64f, enabled = f.count > 0) { x.playFolder(f) } else Key("shuffle", "Mix", w, height = 64f, enabled = f.count > 0) { x.playFolder(f, true) } }
     }
 }
 
@@ -82,17 +82,19 @@ private fun PlayKeys(note: String, list: List<Song>) {
 private fun SearchPage() {
     val a = app; val x = acts
     var q by remember { mutableStateOf("") }
-    val pc = a.device == Device.PC
-    val all = if (pc) a.link.folders.flatMap { a.songsOf(it) } else a.songs
+    val pc = a.device == Device.PC; val there = a.link.search
     val words = q.trim().lowercase().split(' ').filter { it.isNotEmpty() }
-    val found = remember(q, all) { if (words.isEmpty()) emptyList() else all.filter { s -> val t = "${s.title} ${s.artist} ${s.album}".lowercase(); words.all { it in t } }.sortedBy { s -> if (s.title.lowercase().startsWith(words[0])) 0 else 1 }.take(200) }
+    // The PC looks for itself; it knows folders that were never opened here.
+    LaunchedEffect(q, pc) { if (pc) { if (words.isNotEmpty()) delay(260); x.pcSearch(q) } }
+    val here = remember(q, a.songs, pc) { if (pc || words.isEmpty()) emptyList() else a.songs.filter { s -> val t = "${s.title} ${s.artist} ${s.album}".lowercase(); words.all { it in t } }.sortedBy { s -> if (s.title.lowercase().startsWith(words[0])) 0 else 1 }.take(200) }
+    val found = if (pc) (if (words.isEmpty()) emptyList() else there.songs) else here
     val folders = if (words.isEmpty()) emptyList() else a.library.filter { f -> words.all { it in f.name.lowercase() } }
     Page("Search") {
         item { Field(q, if (pc) "Song or artist on the PC" else "Song or artist") { q = it } }
-        if (words.isEmpty()) item { Note(if (pc) "Folders on the PC can be searched once you have opened them." else "Finds songs by title, artist or album.") }
-        if (folders.isNotEmpty()) { item { Label("Folders") }; items(folders.size) { k -> val f = folders[k]; Line(f.name, songs(f.count), cover = cover(a.songsOf(f).firstOrNull()), picture = true, first = k == 0, last = k == folders.lastIndex) { x.openFolder(f); a.go("folder:" + f.id) } } }
+        if (words.isEmpty()) item { Note(if (pc) "Finds songs on ${a.link.label} by title, artist or album." else "Finds songs by title, artist or album.") }
+        if (folders.isNotEmpty()) { item { Label("Folders") }; items(folders.size) { k -> val f = folders[k]; Line(f.name, songs(f.count), cover = cover(a.face(f)), picture = true, first = k == 0, last = k == folders.lastIndex) { x.openFolder(f); a.go("folder:" + f.id) } } }
         if (found.isNotEmpty()) { item { Label("Songs") }; items(found.size) { k -> SongLine(found[k], found[k].id == a.now.song?.id, first = k == 0, last = k == found.lastIndex) { x.play(found, k) } } }
-        if (words.isNotEmpty() && found.isEmpty() && folders.isEmpty()) item { Note("Nothing here matches \"$q\".") }
+        if (words.isNotEmpty() && found.isEmpty() && folders.isEmpty()) item { Note(if (pc && there.busy) "Asking ${a.link.label}." else if (pc && there.error.isNotEmpty()) there.error else "Nothing here matches \"$q\".") }
         if (words.isNotEmpty()) item { Spacer(Modifier.height(16.dp)); Big("Search YouTube", icon = "youtube", quiet = true) { x.youtubeSearch(q); a.go("youtube") } }
     }
 }
@@ -103,7 +105,7 @@ private fun QueuePage() {
     Page("Next up") {
         if (n.queue.isEmpty()) item { Note("Nothing is waiting. Hold a song in a list to play it next.") }
         items(n.queue.size) { k ->
-            SongLine(n.queue[k], k == n.queueAt, first = k == 0, last = k == n.queue.lastIndex, end = { if (k != n.queueAt) IconKey("x", "Remove ${n.queue[k].title}", bare = true, size = 40f) { x.removeAt(k) } }) { x.playAt(k) }
+            SongLine(n.queue[k], k == n.queueAt, first = k == 0, last = k == n.queue.lastIndex, end = { if (k != n.queueAt && n.loose?.contains(k) != false) IconKey("x", "Remove ${n.queue[k].title}", bare = true, size = 40f) { x.removeAt(k) } }) { x.playAt(k) }
         }
     }
 }
@@ -178,7 +180,8 @@ private fun LinkPage() {
         items(l.found.size) { k -> val p = l.found[k]; Line(p.name.ifEmpty { "Desktop PC" }, if (p.needsCode) "Asks for a code the first time" else p.host, icon = "wifi", first = k == 0, last = k == l.found.lastIndex) { x.connect(p) } }
         item { Spacer(Modifier.height(10.dp)); Chips { Chip(if (l.searching) "Looking" else "Look again", icon = "refresh") { x.findPcs() } } }
         item { Label("By Bluetooth") }
-        if (l.paired.isEmpty()) item { Note("Pair the PC in your phone's Bluetooth settings first, then it is listed here.") }
+        if (l.askBluetooth) item { Note("To link without Wi-Fi, tntron needs to be allowed to use Bluetooth."); Spacer(Modifier.height(6.dp)); Big("Allow Bluetooth", icon = "bt", quiet = true) { x.allowBluetooth() } }
+        else if (l.paired.isEmpty()) item { Note("Pair the PC in your phone's Bluetooth settings first, then it is listed here.") }
         items(l.paired.size) { k -> val p = l.paired[k]; Line(p.name.ifEmpty { p.address }, "", icon = "bt", first = k == 0, last = k == l.paired.lastIndex) { x.connectTo(p.address) } }
         item { Label("By address") }
         item { Field(address, "192.168.1.20", icon = "globe", done = { if (address.isNotBlank()) x.connectTo(address.trim()) }) { address = it } }
@@ -218,7 +221,7 @@ private fun PodcastsPage() {
         if (s.error.isNotEmpty()) item { Note(s.error, color = ink.text) }
         if (s.found.isNotEmpty()) { item { Label("Found") }; items(s.found.size) { k -> val p = s.found[k]; ShowLine(p, k == 0, k == s.found.lastIndex) } }
         if (mine.isNotEmpty()) { item { Label("Your shows") }; items(mine.size) { k -> ShowLine(mine[k], k == 0, k == mine.lastIndex) } }
-        val open = mine.flatMap { p -> p.episodes.filter { !it.done }.take(3).map { p to it } }.sortedByDescending { it.second.date }.take(12)
+        val open = mine.flatMap { p -> p.episodes.filter { !it.done }.take(3).map { p to it } }.sortedByDescending { it.second.at }.take(12)
         if (open.isNotEmpty()) { item { Label("New episodes") }; items(open.size) { k -> EpisodeLine(open[k].first, open[k].second, k == 0, k == open.lastIndex, true) } }
         if (mine.isEmpty() && s.found.isEmpty() && !s.busy) item { Note("Search for a show and follow it. New episodes then turn up here.") }
     }
@@ -296,11 +299,13 @@ private fun StreamPage() {
         item { Line("tntron's music", if (a.link.connected) "What the PC or this phone plays" else "What this phone plays", end = { Toggle(s.hostMusic, "tntron's music") { set(s.copy(hostMusic = it)) } }, last = false) }
         item { Line("Other apps", "Games and videos on this phone", end = { Toggle(s.deviceAudio == 1 || s.deviceAudio == 3, "Other apps") { set(s.copy(deviceAudio = s.deviceAudio xor 1)) } }, first = false, last = false) }
         item { Line("Microphone", "Your voice", end = { Toggle(s.deviceAudio >= 2, "Microphone") { set(s.copy(deviceAudio = s.deviceAudio xor 2)) } }, first = false) }
+        if (s.hostMusic) item { Slide("Music in the stream", s.musicVolume / 150f, "${s.musicVolume} %", Modifier.padding(vertical = 12.dp), if (skin.family == "soft") "volume" else "", steps = 30) { set(s.copy(musicVolume = Math.round(it * 150))) } }
         item { Label("On the picture") }
         item { Line("The song", end = { Toggle(s.card, "The song") { set(s.copy(card = it)) } }, last = false) }
         item { Line("Lyrics", end = { Toggle(s.lyrics, "Lyrics") { set(s.copy(lyrics = it)) } }, first = false, last = false) }
         item { Line("Bars that move with the music", end = { Toggle(s.spectrum, "Bars") { set(s.copy(spectrum = it)) } }, first = false, last = false) }
-        item { Line("Glow on the beat", end = { Toggle(s.glow, "Glow") { set(s.copy(glow = it)) } }, first = false) }
+        item { Line("Glow on the beat", end = { Toggle(s.glow, "Glow") { set(s.copy(glow = it)) } }, first = false, last = false) }
+        item { Line("At the top", "Instead of the bottom", end = { Toggle(s.top, "At the top") { set(s.copy(top = it)) } }, first = false) }
     }
 }
 
@@ -404,6 +409,7 @@ private fun WordsPage() {
     val a = app; val x = acts
     Page("Lyrics") {
         item { Line("Look online", "When a song has no .lrc file and no words inside", end = { Toggle(a.lyricsOnline, "Look online") { x.lyricsOnline(it) } }) }
+        if (a.lyricsFolder > 0) item { Line("Lyrics files", if (a.lyricsFolder == 2) "Read next to your songs" else "Open your music folder once, so tntron can read .lrc files", icon = "folder", height = 76f) { x.lyricsFolder() } }
         item { Note("Title and artist of the song are sent to lrclib.net and, if that finds nothing, to the other services your PC uses.") }
         item { Label("Translate into") }
         item { Chips { for ((c, n) in LANGS) Chip(n, on = a.lyricsLang == c) { x.lyricsLang(c) } } }

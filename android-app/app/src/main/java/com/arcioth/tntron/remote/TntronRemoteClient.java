@@ -27,6 +27,8 @@ import java.util.function.Consumer;
 
 public final class TntronRemoteClient {
     public static final int BT_RFCOMM_CHANNEL = 22;
+    /** The message of a link that the PC turned down because it does not know this phone (any more). */
+    public static final String ASKS_FOR_CODE = "The PC asks for a code";
     private static final UUID SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
 
     public enum Mode { BLUETOOTH, TCP }
@@ -50,6 +52,8 @@ public final class TntronRemoteClient {
     private volatile boolean running = false;
     private volatile boolean connected = false;
     private volatile int generation = 0;
+    /** Tries in a row that did not lead to a link. */
+    private volatile int failures = 0;
 
     // TCP state
     private volatile Socket subSocket;
@@ -83,6 +87,10 @@ public final class TntronRemoteClient {
         return running;
     }
 
+    public int getFailures() {
+        return failures;
+    }
+
     public String getHost() {
         return host;
     }
@@ -108,6 +116,7 @@ public final class TntronRemoteClient {
 
     private synchronized void restartLoop() {
         generation++;
+        failures = 0;
         stopSocketsOnly();
         if (!running || workerThread == null) {
             running = true;
@@ -212,12 +221,13 @@ public final class TntronRemoteClient {
     @SuppressLint("MissingPermission")
     private void runBluetoothSession(int myGen) {
         if (btMac == null || btMac.isEmpty()) {
-            notifyConnection(false, "Select a paired PC in Connect tab");
+            notifyConnection(false, "No PC is chosen yet");
             return;
         }
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
         if (adapter == null || !adapter.isEnabled()) {
-            notifyConnection(false, "Bluetooth is OFF on this device");
+            failures++;
+            notifyConnection(false, "Bluetooth is switched off");
             return;
         }
 
@@ -225,7 +235,7 @@ public final class TntronRemoteClient {
         // successor is live, so the cleanup below must never touch a socket it did not open.
         BluetoothSocket sock = null;
         try {
-            notifyConnection(false, "Bluetooth connecting to " + btName + "...");
+            notifyConnection(false, "Looking for " + btName + " over Bluetooth");
             BluetoothDevice dev = adapter.getRemoteDevice(btMac);
             sock = openRfcommSocket(dev);
             if (myGen != generation || !running) {
@@ -241,7 +251,8 @@ public final class TntronRemoteClient {
             }
 
             connected = true;
-            notifyConnection(true, "Bluetooth · " + btName);
+            failures = 0;
+            notifyConnection(true, "");
 
             String line;
             while (running && myGen == generation && (line = reader.readLine()) != null) {
@@ -264,8 +275,8 @@ public final class TntronRemoteClient {
             }
         } catch (Exception e) {
             if (myGen == generation) {
-                String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                notifyConnection(false, "BT Offline: " + msg);
+                failures++;
+                notifyConnection(false, btName + " does not answer over Bluetooth. Is tntron open there?");
             }
         } finally {
             closeQuietBt(sock);
@@ -276,7 +287,10 @@ public final class TntronRemoteClient {
                     btPendingCallbacks.clear();
                 }
             }
-            if (myGen == generation) connected = false;
+            if (myGen == generation && connected) {
+                connected = false;
+                notifyConnection(false, "The PC closed the link");
+            }
         }
     }
 
@@ -307,7 +321,7 @@ public final class TntronRemoteClient {
     private void runTcpSession(int myGen) {
         Socket s = null;
         try {
-            notifyConnection(false, "TCP connecting to " + host + ":" + port + "...");
+            notifyConnection(false, "Looking for the PC at " + host);
             s = openTcpSocket();
             if (myGen != generation || !running) {
                 return;
@@ -320,26 +334,39 @@ public final class TntronRemoteClient {
             writer.write("{\"cmd\":\"subscribe\"}\n");
             writer.flush();
 
-            connected = true;
-            notifyConnection(true, "TCP · " + host + ":" + port);
-
+            // The first line tells whether the PC takes this phone: a status, or a refusal.
             String line;
             while (running && myGen == generation && (line = reader.readLine()) != null) {
                 if (line.trim().isEmpty()) continue;
+                JSONObject st;
                 try {
-                    JSONObject st = new JSONObject(line);
-                    mainHandler.post(() -> listener.onStatus(st));
-                } catch (Exception ignored) {}
+                    st = new JSONObject(line);
+                } catch (org.json.JSONException e) {
+                    continue;
+                }
+                if (st.has("ok") && !st.optBoolean("ok")) throw new IOException(st.optString("error"));
+                if (!st.has("state")) continue;
+                if (!connected) {
+                    connected = true;
+                    failures = 0;
+                    notifyConnection(true, "");
+                }
+                mainHandler.post(() -> listener.onStatus(st));
             }
         } catch (Exception e) {
             if (myGen == generation) {
-                String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-                notifyConnection(false, "TCP Offline: " + msg);
+                failures++;
+                String why = e.getMessage() == null ? "" : e.getMessage();
+                notifyConnection(false, why.contains("auth") ? ASKS_FOR_CODE
+                        : "Nothing answers at " + host + ". Is tntron open there?");
             }
         } finally {
             closeQuiet(s);
             if (s != null && subSocket == s) subSocket = null;
-            if (myGen == generation) connected = false;
+            if (myGen == generation && connected) {
+                connected = false;
+                notifyConnection(false, "The PC closed the link");
+            }
         }
     }
 

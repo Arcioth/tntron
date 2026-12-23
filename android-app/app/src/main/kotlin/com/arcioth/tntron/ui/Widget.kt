@@ -1,0 +1,105 @@
+package com.arcioth.tntron.ui
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.arcioth.tntron.core.*
+import kotlin.math.roundToInt
+
+/** The colours outside of the app's own screens: the widget and the picture on top of a stream. */
+fun paletteFor(a: AppState, tone: String, tint: Tint?, night: Boolean): Palette {
+    val theme = (if (a.device == Device.PC) a.link.theme else null) ?: if (a.colours.startsWith("theme:")) a.themes.firstOrNull { "theme:" + it.slug == a.colours } ?: Themes.openify else null
+    val own = if (theme != null) null else if (a.colours == "wallpaper") a.wallpaper else tint
+    val light = when (a.mode) { "light" -> true; "dark" -> false; else -> !night }
+    return Palettes.of(tone, theme, theme?.tint ?: own ?: Themes.openify.tint, light, tint)
+}
+
+/**
+ * The pictures the home-screen widget is put together from. A home screen can only show pictures and plain text
+ * for other apps, so everything with the design's own look is drawn here. Sizes are in dp.
+ */
+class WidgetArt(design: Design, val ink: Palette, private val screen: Density, private val measure: TextMeasurer) {
+    private val skin = Skin(design.skin)
+    /** Pixel's keys fill their field with colour; the other designs draw a round one into it. */
+    val filled = skin.family == "pixel"
+
+    private fun picture(w: Float, h: Float, draw: DrawScope.() -> Unit): ImageBitmap {
+        val x = (w * screen.density).roundToInt().coerceAtLeast(1); val y = (h * screen.density).roundToInt().coerceAtLeast(1)
+        val b = ImageBitmap(x, y)
+        CanvasDrawScope().draw(screen, LayoutDirection.Ltr, Canvas(b), Size(x.toFloat(), y.toFloat()), draw)
+        return b
+    }
+
+    /** How much wider than high the cover is, with the room around it. */
+    val coverShape: Float get() = when (skin.family) { "pixel" -> 1.2f; "cover" -> 1.25f; else -> 1f }
+
+    fun cover(c: Cover, h: Float): ImageBitmap = picture(h * coverShape, h) {
+        val s = size.height
+        when (skin.family) {
+            // The right side falls apart like the logo.
+            "pixel" -> {
+                val n = Pixels.N; val u = s / n; val loose = 8
+                for (y in 0 until n) for (x in 0 until n) {
+                    val e = (x - (n - 1 - loose)).coerceAtLeast(0) / loose.toFloat(); val r = noise(x, y); val col = Color(c.pixels[y * n + x])
+                    if (r < e * .82f) { val far = (noise(y, x) * e * 5.4f).roundToInt(); if (far > 0) drawRect(col, Offset((x + far) * u, y * u), Size(u + .5f, u + .5f), (1 - e * .45f) * if (r < e * .3f) .45f else 1f) }
+                    else drawRect(col, Offset(x * u, y * u), Size(u + .5f, u + .5f))
+                }
+            }
+            "cover" -> { fill(c.art ?: c.drawn, Rect(Offset.Zero, size), c.art == null); drawRect(Brush.horizontalGradient(.45f to Color.Transparent, 1f to Color(ink.ground))) }
+            else -> {
+                val gap = s * .09f; val box = Rect(gap, gap, s - gap, s - gap); val r = if (skin.family == "disc") box.width / 2 else skin.coverCorner * density
+                clipPath(Path().apply { addRoundRect(RoundRect(box, CornerRadius(r))) }) { fill(c.art ?: c.drawn, box, c.art == null) }
+                if (skin.family == "disc") drawCircle(Color(ink.ground), s * .075f, box.center)
+            }
+        }
+    }
+
+    /** The title in the design's letters, at most [w] wide. */
+    fun title(text: String, w: Float, tall: Boolean): ImageBitmap {
+        val big = when (skin.family) { "pixel" -> 34f; "disc" -> 36f; "soft" -> 22f; "panels" -> 19f; else -> 20f } * if (tall) 1f else .8f
+        val lines = if (tall) 2 else 1
+        var style = TextStyle(Color(ink.text), big.sp, skin.heavy, fontFamily = skin.display, lineHeight = 1.02.em)
+        // A long title gets a little smaller before it is cut.
+        var t = measure.measure(text, style, TextOverflow.Ellipsis, true, lines, Constraints(maxWidth = (w * screen.density).roundToInt().coerceAtLeast(1)))
+        if (t.hasVisualOverflow || t.isLineEllipsized(t.lineCount - 1)) { style = style.copy(fontSize = (big * .8f).sp); t = measure.measure(text, style, TextOverflow.Ellipsis, true, lines, Constraints(maxWidth = (w * screen.density).roundToInt().coerceAtLeast(1))) }
+        return picture(t.size.width / screen.density + 1, t.size.height / screen.density) { drawText(t) }
+    }
+
+    private fun DrawScope.glyph(name: String, color: Color, dp: Float) {
+        val b = if (skin.pixelIcons) bits(name) else null
+        if (b != null) { val px = (dp / 9f).roundToInt() * density; drawBits(b, color, px, Offset((size.width - b.w * px) / 2, (size.height - b.h * px) / 2)) }
+        else { val g = dp * density; drawGlyph(name, color, g, Offset((size.width - g) / 2, (size.height - g) / 2), soft = skin.family == "soft") }
+    }
+
+    /** A key of [side] dp, drawn onto the colour that [field] gives. */
+    fun key(name: String, hot: Boolean, side: Float): ImageBitmap = picture(side, side) {
+        val r = size.minDimension / 2
+        when (skin.family) {
+            "pixel" -> glyph(name, Color(if (hot) ink.onAccent else ink.text), 27f)
+            "disc" -> { if (hot) drawCircle(Color(ink.text), r * .86f); glyph(name, Color(if (hot) ink.ground else ink.text), 26f) }
+            "soft" -> { drawPath(Path().apply { val g = r * .12f; addRoundRect(RoundRect(g, g, size.width - g, size.height - g, CornerRadius(if (hot) r * .62f else r))) }, Color(if (hot) ink.accent else ink.key)); glyph(name, Color(if (hot) ink.onAccent else ink.text), 26f) }
+            else -> { if (hot) drawCircle(Color(if (skin.family == "cover") ink.text else ink.accent), r * .8f); glyph(name, Color(if (!hot) ink.text else if (skin.family == "cover") ink.ground else ink.onAccent), 24f) }
+        }
+    }
+
+    fun field(hot: Boolean): Int = if (!filled) 0 else if (hot) ink.accent else ink.key
+}

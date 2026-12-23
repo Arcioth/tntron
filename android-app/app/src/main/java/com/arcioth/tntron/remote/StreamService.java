@@ -50,7 +50,7 @@ import java.util.List;
 
 /**
  * Foreground service that streams the device screen with RootEncoder (RTMP / RTSP / SRT / UDP)
- * and composites the tntron scene onto it: the PC's music mixed into the audio track, and the
+ * and composites the tntron scene onto it: the music mixed into the audio track, and the
  * now-playing card, lyrics, visualizer and reactive glow drawn over the picture.
  *
  * One service run is one stream: Android hands out a single-use screen-capture grant, so stopping
@@ -62,7 +62,8 @@ public final class StreamService extends Service implements ConnectChecker {
     public static final String EXTRA_RESULT_CODE = "result_code";
     public static final String EXTRA_RESULT_DATA = "result_data";
 
-    private static final String PREFS = "tntron_remote_prefs";
+    /** Stream keys and the key for the PC live in a file that is left out of backups. */
+    public static final String PREFS = "secret";
     private static final String CHANNEL_ID = "tntron_stream";
     private static final int NOTIFICATION_ID = 2627;
     private static final int RETRIES = 8;
@@ -205,13 +206,13 @@ public final class StreamService extends Service implements ConnectChecker {
         }
         boolean usesMic = deviceAudio == StreamConfig.DEVICE_AUDIO_MIC || deviceAudio == StreamConfig.DEVICE_AUDIO_MIX;
 
-        publish(new Status(State.STARTING, "Starting…", "", 0, 0));
+        publish(new Status(State.STARTING, "Starting", "", 0, 0));
 
         // The foreground service must be up (with the mediaProjection type) before the capture grant is redeemed.
         int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
         if (usesMic) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
         try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification("Starting…"), types);
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification("Starting"), types);
         } catch (RuntimeException e) {
             finish("Android refused to start the capture service: " + describe(e), true);
             return;
@@ -233,10 +234,15 @@ public final class StreamService extends Service implements ConnectChecker {
             }
             projection = mp;
 
+            List<StreamMusic> music = new ArrayList<>();
             if (config.hostMusic) {
-                relay = new HostAudioRelay(StreamConfig.AUDIO_SAMPLE_RATE, StreamConfig.AUDIO_CHANNELS,
-                        prefs.getString("token", ""), this::onRelayState);
-                configureRelayEndpoints(relay);
+                music.add(PhoneMusic.get());
+                if (!prefs.getString("pc", "").isEmpty()) {
+                    relay = new HostAudioRelay(StreamConfig.AUDIO_SAMPLE_RATE, StreamConfig.AUDIO_CHANNELS,
+                            prefs.getString("pc_token", ""), this::onRelayState);
+                    configureRelayEndpoints(relay);
+                    music.add(relay);
+                }
             }
 
             AudioSource deviceSource = null;
@@ -253,7 +259,7 @@ public final class StreamService extends Service implements ConnectChecker {
 
             ScreenSource screen = new ScreenSource(getApplicationContext(), mp, projectionCallback);
             GenericStream s = new GenericStream(getApplicationContext(), this, screen,
-                    new TntronAudioSource(deviceSource, relay));
+                    new TntronAudioSource(deviceSource, music.toArray(new StreamMusic[0])));
             stream = s;
 
             // MediaProjection only delivers frames when the screen changes; forcing a steady render
@@ -321,7 +327,7 @@ public final class StreamService extends Service implements ConnectChecker {
             JSONObject bridge = resp == null ? null : resp.optJSONObject("android");
             if (bridge != null) {
                 if (!bridge.optBoolean("lan_enabled", true)) {
-                    setMusic("Music: enable the Wi-Fi link in tntron on your PC");
+                    setMusic("The PC's music needs the Wi-Fi link, which is off on the PC");
                 } else {
                     List<String> ips = new ArrayList<>();
                     JSONArray arr = bridge.optJSONArray("lan_ips");
@@ -346,11 +352,11 @@ public final class StreamService extends Service implements ConnectChecker {
         mainHandler.post(() -> {
             if (relay == null) return;
             if (receiving) {
-                setMusic("Music: PC audio from " + detail);
+                setMusic("With the PC's music");
             } else if (detail != null && detail.toLowerCase().contains("auth")) {
-                setMusic("Music: " + detail + " — enter the pairing PIN in the Connect tab");
+                setMusic("The PC's music needs a link over Wi-Fi once");
             } else {
-                setMusic("Music: " + detail);
+                setMusic("Without the PC's music: " + detail);
             }
         });
     }
@@ -398,8 +404,6 @@ public final class StreamService extends Service implements ConnectChecker {
         publish(new Status(failed ? State.FAILED : State.IDLE, message, "", 0, 0));
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         stopSelf();
-        // Nothing is watching the host any more once the activity is gone too.
-        if (!LinkHub.get().hasListeners()) LinkHub.get().shutdownLink();
     }
 
     private Notification buildNotification(String text) {
@@ -409,7 +413,7 @@ public final class StreamService extends Service implements ConnectChecker {
         Intent stop = new Intent(this, StreamService.class).setAction(ACTION_STOP);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_stream)
-                .setContentTitle("tntron screen stream")
+                .setContentTitle("Streaming your screen")
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -429,7 +433,7 @@ public final class StreamService extends Service implements ConnectChecker {
     @Override
     public void onConnectionStarted(@NonNull String url) {
         mainHandler.post(() -> {
-            if (stream != null) setState(State.CONNECTING, "Connecting…");
+            if (stream != null) setState(State.CONNECTING, "Connecting");
         });
     }
 

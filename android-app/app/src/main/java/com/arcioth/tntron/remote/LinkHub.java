@@ -42,6 +42,8 @@ public final class LinkHub implements TntronRemoteClient.Listener {
     private Bitmap cover = null;
 
     private volatile OverlayState overlayState = OverlayState.EMPTY;
+    /** What this phone plays itself; shown on the stream instead of the PC while it is set. */
+    private volatile OverlayState phoneState = null;
     private volatile StreamConfig.OverlayOptions overlayOptions = new StreamConfig().overlayOptions();
     private volatile float hostMusicGain = 1f;
 
@@ -76,7 +78,12 @@ public final class LinkHub implements TntronRemoteClient.Listener {
     }
 
     public OverlayState getOverlayState() {
-        return overlayState;
+        OverlayState phone = phoneState;
+        return phone != null ? phone : overlayState;
+    }
+
+    public void showPhone(OverlayState state) {
+        phoneState = state;
     }
 
     public StreamConfig.OverlayOptions getOverlayOptions() {

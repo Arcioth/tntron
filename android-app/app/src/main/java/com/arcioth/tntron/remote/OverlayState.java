@@ -98,6 +98,40 @@ public final class OverlayState {
         this.cover = cover;
     }
 
+    private OverlayState(boolean playing, String title, String artist, String lyric, String lyricTranslated, String nextLyric,
+                         float[] bands, float beat, double position, double duration, double speed,
+                         int accent, int text, int muted, int card, Bitmap cover) {
+        this.connected = true;
+        this.playing = playing;
+        this.title = title;
+        this.artist = artist;
+        this.lyric = lyric;
+        this.lyricTranslated = lyricTranslated;
+        this.nextLyric = nextLyric;
+        this.bands = bands;
+        this.beat = beat;
+        this.position = position;
+        this.duration = duration;
+        this.speed = speed;
+        this.receivedAtMs = SystemClock.elapsedRealtime();
+        this.accent = accent;
+        this.text = text;
+        this.muted = muted;
+        this.card = card;
+        this.hueLoop = false;
+        this.bassGlow = true;
+        this.eqStyle = "bars";
+        this.cover = cover;
+    }
+
+    /** What this phone plays itself, times in seconds. */
+    public static OverlayState ofPhone(boolean playing, String title, String artist, String lyric, String lyricTranslated,
+                                       String nextLyric, float[] bands, float beat, double position, double duration,
+                                       double speed, int accent, int text, int muted, int card, Bitmap cover) {
+        return new OverlayState(playing, title, artist, lyric, lyricTranslated, nextLyric, bands, beat, position, duration,
+                speed, accent, text, muted, card, cover);
+    }
+
     public static OverlayState from(JSONObject status, HostUiStyle style, Bitmap cover, boolean connected) {
         if (status == null) return EMPTY;
         return new OverlayState(status, style == null ? new HostUiStyle() : style, cover, connected);

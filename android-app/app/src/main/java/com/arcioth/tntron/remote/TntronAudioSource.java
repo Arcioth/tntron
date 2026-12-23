@@ -8,8 +8,8 @@ import com.pedro.encoder.input.audio.GetMicrophoneData;
 import com.pedro.encoder.input.sources.audio.AudioSource;
 
 /**
- * RootEncoder audio source that adds the PC's music (see {@link HostAudioRelay}) on top of an
- * optional device source (microphone, internal audio, or both).
+ * RootEncoder audio source that adds tntron's music, the PC's ({@link HostAudioRelay}) and this
+ * phone's own ({@link PhoneMusic}), on top of an optional device source (microphone, internal audio, or both).
  *
  * With a device source, its capture thread paces the stream and the music is mixed into each
  * captured frame. Without one, a small pacer thread produces the frames itself, so the stream
@@ -20,7 +20,7 @@ public final class TntronAudioSource extends AudioSource implements GetMicrophon
     private static final int PACER_FRAME_BYTES = 4096;
 
     private final AudioSource deviceSource;
-    private final HostAudioRelay relay;
+    private final StreamMusic[] music;
 
     private volatile GetMicrophoneData sink;
     private volatile boolean running = false;
@@ -28,11 +28,16 @@ public final class TntronAudioSource extends AudioSource implements GetMicrophon
 
     /**
      * @param deviceSource microphone / internal / mix source to capture from, or null for none
-     * @param relay        host music relay, or null to leave the PC's music out of the stream
+     * @param music        what is mixed in; none to leave the music out of the stream
      */
-    public TntronAudioSource(AudioSource deviceSource, HostAudioRelay relay) {
+    public TntronAudioSource(AudioSource deviceSource, StreamMusic... music) {
         this.deviceSource = deviceSource;
-        this.relay = relay;
+        this.music = music;
+    }
+
+    private void addMusic(byte[] pcm, int offset, int length) {
+        float gain = LinkHub.get().getHostMusicGain();
+        for (StreamMusic m : music) m.mixInto(pcm, offset, length, gain);
     }
 
     @Override
@@ -59,14 +64,14 @@ public final class TntronAudioSource extends AudioSource implements GetMicrophon
             sink = null;
             throw e;
         }
-        if (relay != null) relay.start();
+        for (StreamMusic m : music) m.start();
     }
 
     @Override
     public void stop() {
         running = false;
         sink = null;
-        if (relay != null) relay.stop();
+        for (StreamMusic m : music) m.stop();
         if (deviceSource != null) deviceSource.stop();
         Thread t = pacer;
         pacer = null;
@@ -88,10 +93,7 @@ public final class TntronAudioSource extends AudioSource implements GetMicrophon
     public void inputPCMData(@NonNull Frame frame) {
         GetMicrophoneData out = sink;
         if (out == null) return;
-        if (relay != null) {
-            relay.mixInto(frame.getBuffer(), frame.getOffset(), frame.getSize(),
-                    LinkHub.get().getHostMusicGain());
-        }
+        addMusic(frame.getBuffer(), frame.getOffset(), frame.getSize());
         out.inputPCMData(frame);
     }
 
@@ -105,9 +107,7 @@ public final class TntronAudioSource extends AudioSource implements GetMicrophon
                 if (out != null) {
                     // The encoder queues frames, so each one needs its own buffer.
                     byte[] pcm = new byte[PACER_FRAME_BYTES];
-                    if (relay != null) {
-                        relay.mixInto(pcm, 0, pcm.length, LinkHub.get().getHostMusicGain());
-                    }
+                    addMusic(pcm, 0, pcm.length);
                     out.inputPCMData(new Frame(pcm, 0, pcm.length, TimeUtils.getCurrentTimeMicro()));
                 }
                 next += frameNanos;

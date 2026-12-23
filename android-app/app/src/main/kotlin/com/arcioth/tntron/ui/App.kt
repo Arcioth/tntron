@@ -32,9 +32,15 @@ fun paletteNow(a: AppState, skin: Skin, night: Boolean): Palette {
     return remember(skin.tone, theme, own, light, if (skin.tone == "stage") tint else null) { Palettes.of(skin.tone, theme, theme?.tint ?: own ?: Themes.openify.tint, light, tint) }
 }
 
-/** The whole app. The state is filled by the phone's side, the design says what it looks like. */
+/** Whether the top of a picture is so bright that the clock on it has to be dark. */
+private fun brightTop(c: Cover): Boolean { val n = Pixels.N * 3; var sum = 0.0; for (k in 0 until n) sum += luminance(c.pixels[k]); return sum / n > .36 }
+
+/**
+ * The whole app. The state is filled by the phone's side, the design says what it looks like.
+ * [bars] hears whether the system's icons at the top and at the bottom have something bright behind them.
+ */
 @Composable
-fun App(state: AppState, actions: Actions, edges: Edges = Edges(), night: Boolean = true) {
+fun App(state: AppState, actions: Actions, edges: Edges = Edges(), night: Boolean = true, bars: (Boolean, Boolean) -> Unit = { _, _ -> }) {
     val design = state.design ?: return
     val skin = remember(design) { Skin(design.skin) }
     val saved = rememberSaveableStateHolder()
@@ -44,6 +50,11 @@ fun App(state: AppState, actions: Actions, edges: Edges = Edges(), night: Boolea
                 val wide = maxWidth >= 700.dp && maxWidth > maxHeight
                 SideEffect { state.tablet = maxOf(maxWidth, maxHeight) >= 700.dp && minOf(maxWidth, maxHeight) >= 560.dp && wide }
                 val layout = if (wide) design.tablet else design.phone
+                val bright = ink.p.light
+                val behind = if (layout.page(state.page)?.edge == true) cover(state.now.song) else null
+                // The Cover design darkens its picture there.
+                val top = if (behind == null) bright else if (skin.tone == "stage") bright else brightTop(behind)
+                LaunchedEffect(top, bright) { bars(top, bright) }
                 val page: @Composable (Modifier) -> Unit = { m ->
                     Box(m) {
                         val id = state.page

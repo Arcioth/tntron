@@ -139,7 +139,7 @@ fun Dial(mode0: String, modifier: Modifier = Modifier) {
         else if (list.isNotEmpty()) a.at[mode] = (at + d).mod(list.size)
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
-    val shown = when (mode) { "folders" -> cover(list.getOrNull(at)?.folder?.let { a.songsOf(it).firstOrNull() }, true); else -> cover(n.song, true) }
+    val shown = when (mode) { "folders" -> cover(list.getOrNull(at)?.folder?.let { a.face(it) }, true); else -> cover(n.song, true) }
 
     BoxWithConstraints(modifier.semantics { contentDescription = when (mode) { "song" -> "Disc, turn to move through the song"; "sound" -> "Disc, turn to change ${list[at].name}"; else -> "Disc, turn to go through the list" } }) {
         val u = min(maxWidth.value / 360f, maxHeight.value / 458f)
@@ -232,7 +232,7 @@ fun Dial(mode0: String, modifier: Modifier = Modifier) {
             else -> {
                 knob(63f, 274f, 62f, "left", "Previous") { step(-1) }; knob(297f, 274f, 62f, "right", "Next") { step(1) }
                 val e = list.getOrNull(at)
-                if (e != null) knob(180f, 274f, 104f, if (mode == "folders") "play" else "go", (if (mode == "folders") "Play " else "Open ") + e.name) { val f = e.folder; if (f != null) x.play(a.songsOf(f), 0).also { x.openFolder(f) } else e.open() }
+                if (e != null) knob(180f, 274f, 104f, if (mode == "folders") "play" else "go", (if (mode == "folders") "Play " else "Open ") + e.name) { val f = e.folder; if (f != null) { x.openFolder(f); x.playFolder(f) } else e.open() }
             }
         }
         // The pill at the bottom: where it plays, the sound preset, or the way back to the song.

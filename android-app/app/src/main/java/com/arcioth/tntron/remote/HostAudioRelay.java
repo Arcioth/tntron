@@ -18,11 +18,11 @@ import java.util.List;
  * Pulls what the PC is playing from the tntron host (the {@code audio_stream} command on the
  * Wi-Fi/USB TCP link) as raw s16le PCM and buffers it so it can be mixed into the stream audio.
  *
- * The network thread writes into a ring buffer; the audio thread drains it through
+ * The network thread writes into a {@link PcmRing}; the audio thread drains it through
  * {@link #mixInto}. A small jitter buffer absorbs Wi-Fi hiccups, and anything beyond
  * {@link #MAX_LATENCY_MS} is dropped so the music cannot drift behind the picture.
  */
-public final class HostAudioRelay {
+public final class HostAudioRelay implements StreamMusic {
     public interface StateListener {
         /** Called from the relay thread whenever the link state changes. */
         void onRelayState(boolean receiving, String detail);
@@ -48,13 +48,7 @@ public final class HostAudioRelay {
     private List<String> hosts = new ArrayList<>();
     private int port = 26263;
 
-    private final Object ringLock = new Object();
-    private final byte[] ring;
-    private int readPos = 0;
-    private int available = 0;
-    private boolean primed = false;
-    private final int primeBytes;
-    private final int maxLatencyBytes;
+    private final PcmRing ring;
 
     private volatile boolean running = false;
     private volatile boolean receiving = false;
@@ -67,10 +61,7 @@ public final class HostAudioRelay {
         this.frameBytes = channels * 2;
         this.authToken = authToken == null ? "" : authToken.trim();
         this.listener = listener;
-        int bytesPerSecond = sampleRate * frameBytes;
-        this.ring = new byte[bytesPerSecond * 2];
-        this.primeBytes = alignDown(bytesPerSecond * PRIME_MS / 1000);
-        this.maxLatencyBytes = alignDown(bytesPerSecond * MAX_LATENCY_MS / 1000);
+        this.ring = new PcmRing(sampleRate, channels, PRIME_MS, MAX_LATENCY_MS);
     }
 
     /** Where to reach the host. May be called (again) while running, e.g. once the LAN address is known. */
@@ -87,6 +78,7 @@ public final class HostAudioRelay {
         }
     }
 
+    @Override
     public synchronized void start() {
         if (running) return;
         running = true;
@@ -95,6 +87,7 @@ public final class HostAudioRelay {
         thread.start();
     }
 
+    @Override
     public synchronized void stop() {
         running = false;
         closeQuiet(socket);
@@ -104,83 +97,17 @@ public final class HostAudioRelay {
         synchronized (endpointLock) {
             endpointLock.notifyAll();
         }
-        clearRing();
+        ring.clear();
     }
 
     public boolean isReceiving() {
         return receiving;
     }
 
-    /**
-     * Adds buffered host audio onto {@code dst[offset, offset + length)} (interleaved s16le, same
-     * format as the relay) with saturation. Leaves {@code dst} untouched while the jitter buffer
-     * is refilling, so the caller's own audio simply continues without the music.
-     */
+    /** See {@link PcmRing#mixInto}. */
+    @Override
     public void mixInto(byte[] dst, int offset, int length, float gain) {
-        length = alignDown(length);
-        if (length <= 0) return;
-        synchronized (ringLock) {
-            if (!primed) {
-                if (available < primeBytes) return;
-                primed = true;
-            }
-            if (available > maxLatencyBytes) {
-                skip(alignDown(available - primeBytes));
-            }
-            int n = Math.min(length, alignDown(available));
-            if (gain > 0.001f) {
-                int rp = readPos;
-                for (int i = 0; i < n; i += 2) {
-                    int lo = ring[rp] & 0xFF;
-                    int hi = ring[rp + 1 == ring.length ? 0 : rp + 1];
-                    int music = Math.round(((hi << 8) | lo) * gain);
-                    int di = offset + i;
-                    int mixed = ((dst[di + 1] << 8) | (dst[di] & 0xFF)) + music;
-                    if (mixed > Short.MAX_VALUE) mixed = Short.MAX_VALUE;
-                    else if (mixed < Short.MIN_VALUE) mixed = Short.MIN_VALUE;
-                    dst[di] = (byte) mixed;
-                    dst[di + 1] = (byte) (mixed >> 8);
-                    rp += 2;
-                    if (rp >= ring.length) rp -= ring.length;
-                }
-            }
-            skip(n);
-            // Ran dry: wait for the jitter buffer to refill instead of stuttering sample by sample.
-            if (n < length) primed = false;
-        }
-    }
-
-    private int alignDown(int bytes) {
-        return bytes - (bytes % frameBytes);
-    }
-
-    /** Caller holds {@link #ringLock}. */
-    private void skip(int bytes) {
-        if (bytes <= 0) return;
-        readPos = (readPos + bytes) % ring.length;
-        available -= bytes;
-    }
-
-    private void clearRing() {
-        synchronized (ringLock) {
-            readPos = 0;
-            available = 0;
-            primed = false;
-        }
-    }
-
-    private void write(byte[] src, int length) {
-        synchronized (ringLock) {
-            if (length > ring.length) return;
-            int overflow = available + length - ring.length;
-            // Nobody is draining (stream paused or stalled): keep the newest audio.
-            if (overflow > 0) skip(overflow + ((frameBytes - overflow % frameBytes) % frameBytes));
-            int writePos = (readPos + available) % ring.length;
-            int first = Math.min(length, ring.length - writePos);
-            System.arraycopy(src, 0, ring, writePos, first);
-            if (first < length) System.arraycopy(src, first, ring, 0, length - first);
-            available += length;
-        }
+        ring.mixInto(dst, offset, length, gain);
     }
 
     private void run() {
@@ -213,7 +140,7 @@ public final class HostAudioRelay {
                     receiving = false;
                     closeQuiet(socket);
                     socket = null;
-                    clearRing();
+                    ring.clear();
                 }
             }
             if (!running) return;
@@ -240,7 +167,7 @@ public final class HostAudioRelay {
             auth.put("cmd", "auth");
             auth.put("token", authToken);
             writeLine(out, auth.toString());
-            expectOk(readLine(in), "pairing PIN rejected");
+            expectOk(readLine(in), "the PC does not know this phone");
         }
 
         JSONObject req = new JSONObject();
@@ -276,8 +203,8 @@ public final class HostAudioRelay {
             if (n < 0) throw new EOFException("host closed the audio relay");
             // Only whole sample frames go into the ring so the channels can never swap.
             int total = carry + n;
-            int whole = alignDown(total);
-            if (whole > 0) write(buf, whole);
+            int whole = total - total % frameBytes;
+            if (whole > 0) ring.write(buf, whole);
             carry = total - whole;
             if (carry > 0) System.arraycopy(buf, whole, buf, 0, carry);
         }

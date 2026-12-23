@@ -32,6 +32,8 @@ data class Folder(
     val songs: List<Song> = emptyList(),
     val count: Int = songs.size,
     val source: Source = Source.PHONE,
+    /** Lends the folder its picture while its songs are not known yet. */
+    val face: Song? = null,
 )
 
 data class LyricLine(val ms: Long, val text: String, val translated: String = "")
