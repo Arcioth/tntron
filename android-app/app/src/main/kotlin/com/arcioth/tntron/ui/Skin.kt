@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -218,7 +220,7 @@ fun Modifier.tap(name: String? = null, on: Boolean? = null, enabled: Boolean = t
     val shrinks = skin.shrinks
     val color = ink.text
     (if (shrinks) Modifier.graphicsLayer { val s = 1 - press * .035f; scaleX = s; scaleY = s } else Modifier)
-        .semantics { name?.let { contentDescription = it }; on?.let { selected = it } }
+        .semantics { name?.let { contentDescription = it }; on?.let { if (role == Role.Switch) toggleableState = ToggleableState(it) else selected = it } }
         .combinedClickable(source, null, enabled, role = role, onLongClick = hold, onClick = onClick)
         .drawWithContent {
             drawContent()

@@ -112,6 +112,13 @@ def swipe_down():
     time.sleep(0.7)
 
 
+def swipe_back():
+    """As slow as swipe_up, so nothing is skipped."""
+    w, h = size()
+    sh(f"input swipe {w // 2} {int(h * .36)} {w // 2} {int(h * .72)} 350")
+    time.sleep(0.7)
+
+
 def words(all=None):
     return " | ".join(sorted({n["text"] or n["content-desc"] for n in (nodes() if all is None else all)} - {""}))[:500]
 
@@ -181,28 +188,41 @@ def there(text, seconds=8):
     return bool(until(lambda: find(text, part=True), seconds))
 
 
-def scroll_to(text, tries=16):
-    for _ in range(tries):
-        if find(text):
-            return True
-        swipe_up()
-    return check(f"'{text}' is on this page", False, words())
+def seek(want):
+    """Looks for something on a page that may have to be scrolled: on from here, then back to the start."""
+    everything = nodes(); hit = want(everything)
+    for way in (swipe_up, swipe_back):
+        while not hit:
+            before = words(everything); way(); everything = nodes(); hit = want(everything)
+            if words(everything) == before:
+                break
+    return hit
+
+
+def scroll_to(text):
+    return bool(seek(lambda all: find(text, all))) or check(f"'{text}' is on this page", False, words())
+
+
+def row(text):
+    """The line of a list that a text belongs to."""
+    all = nodes()
+    for hit in find(text, all):
+        x, y = middle(hit)
+        for n in all:
+            a, b, c, d = map(int, re.findall(r"\d+", n["bounds"]))
+            if n["clickable"] == "true" and a <= x <= c and b <= y <= d:
+                return n
 
 
 def toggle(name, on=True):
     """Flips the switch that belongs to a line of a list."""
-    def switch():
-        return [n for n in nodes() if n["content-desc"] == name and n["checkable"] == "true"]
-    for _ in range(16):
-        hit = switch()
-        if hit:
-            break
-        swipe_up()
-    else:
-        return check(f"there is a switch called '{name}'", False, words())
+    def switch(all):
+        return [n for n in all if n["content-desc"] == name and n["checkable"] == "true"]
+    hit = seek(switch)
+    if not hit:
+        return check(f"there is a switch called '{name}'", False, " ".join(str(n) for n in find(name))[:900] or words())
     if (hit[0]["checked"] == "true") != on:
-        x, y = middle(hit[0]); sh(f"input tap {x} {y}"); time.sleep(1.5)
-    hit = switch()
+        x, y = middle(hit[0]); sh(f"input tap {x} {y}"); time.sleep(1.5); hit = switch(nodes())
     return check(f"'{name}' is {'on' if on else 'off'}", bool(hit) and (hit[0]["checked"] == "true") == on)
 
 
@@ -370,9 +390,8 @@ def file():
         if tap("Show roots", need=False):
             time.sleep(1); tap("Downloads", last=True, need=False); time.sleep(2); shot("file-picker-2")
     tap("mine.zip", part=True); time.sleep(3); shot("added")
-    check("the app says what was added", there("My Own Design"))
-    toggle("My Own Design"); time.sleep(1); shot("added-on")
-    open_from("Setup", "Design"); scroll_to("My own"); tap("My own"); time.sleep(1.5); shot("own-design")
+    check("the new design is on the list", there("My own")); scroll_to("My own"); tap("My own"); time.sleep(1.5); shot("own-design")
+    line = row("My own"); check("the list says which one is on", bool(line) and "true" in (line["checked"], line["selected"]), str(line))
     check("the copied design draws", alive() and there("Folders"), words())
     page("Settings"); wheel("Design"); tap("Pixel"); time.sleep(1.5); shot("pixel-again")
 
@@ -452,11 +471,18 @@ def pc():
 @part
 def online():
     """YouTube, podcasts and lyrics. What a service answers to a data centre is not in our hands, so the pictures count."""
-    open_from("Setup", "YouTube"); typing("lofi beats", "Search YouTube", enter=True); time.sleep(6); shot("youtube")
+    # From a data centre YouTube only hands out what everybody knows; for the rest it asks whether we are a robot.
+    open_from("Setup", "YouTube"); typing("rick astley never gonna give you up", "Search YouTube", enter=True); time.sleep(6); shot("youtube")
     hits = [n for n in nodes() if re.search(r", (\d+:)?\d+:\d\d$", n["text"])]
     if check("YouTube finds something", bool(hits), words()):
-        x, y = middle(hits[1 if len(hits) > 1 else 0]); sh(f"input tap {x} {y}"); s = until(lambda: (lambda v: v["playing"] and v["at"] > 1500 and v)(session()), 20)
+        x, y = middle(hits[0]); sh(f"input tap {x} {y}"); s = until(lambda: (lambda v: v["playing"] and v["at"] > 1500 and v)(session()), 20)
         shot("youtube-plays"); check("a video plays", bool(s), f"{session()['what']} {words()}"); media("pause", 1)
+        save = [n for n in nodes() if n["content-desc"].startswith("Save ")]
+        if check("a video can be saved", bool(save), words()):
+            x, y = middle(save[0]); sh(f"input tap {x} {y}")
+            got = until(lambda: sh("ls /sdcard/Music/tntron 2>/dev/null").strip(), 40); time.sleep(2); shot("youtube-saved")
+            size = sh("ls -l /sdcard/Music/tntron 2>/dev/null").strip().replace("\n", " ")
+            check("the saved song is on the phone", bool(got), size); print("saved:", size)
     open_from("Setup", "Podcasts"); typing("history", "Name of a show, or its feed address", enter=True); time.sleep(5); shot("podcasts")
     print("podcasts:", words())
     page("Folders"); tap("Slow Sunday", part=True); time.sleep(1); tap("Never Gonna Give You Up", part=True); page("Song"); tap("Lyrics"); time.sleep(8); shot("lyrics-online")

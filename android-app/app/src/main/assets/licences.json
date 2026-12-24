@@ -43,11 +43,32 @@
    "url": "https://github.com/androidx"
   },
   {
-   "name": "Kotlin",
+   "name": "Kotlin and its libraries",
    "licence": "Apache License 2.0",
    "text": "apache",
    "copyright": "Copyright JetBrains s.r.o. and Kotlin Programming Language contributors",
    "url": "https://github.com/JetBrains/kotlin"
+  },
+  {
+   "name": "Ktor",
+   "licence": "Apache License 2.0",
+   "text": "apache",
+   "copyright": "Copyright JetBrains s.r.o. and contributors",
+   "url": "https://github.com/ktorio/ktor"
+  },
+  {
+   "name": "Guava",
+   "licence": "Apache License 2.0",
+   "text": "apache",
+   "copyright": "Copyright The Guava Authors",
+   "url": "https://github.com/google/guava"
+  },
+  {
+   "name": "JSpecify",
+   "licence": "Apache License 2.0",
+   "text": "apache",
+   "copyright": "Copyright The JSpecify Authors",
+   "url": "https://github.com/jspecify/jspecify"
   },
   {
    "name": "RootEncoder",
@@ -55,6 +76,20 @@
    "text": "apache",
    "copyright": "Copyright pedroSG94",
    "url": "https://github.com/pedroSG94/RootEncoder"
+  },
+  {
+   "name": "Bouncy Castle",
+   "licence": "MIT License",
+   "text": "mit",
+   "copyright": "Copyright (c) 2000-2023 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)",
+   "url": "https://www.bouncycastle.org"
+  },
+  {
+   "name": "SLF4J",
+   "licence": "MIT License",
+   "text": "mit",
+   "copyright": "Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)",
+   "url": "https://www.slf4j.org"
   },
   {
    "name": "Lua",

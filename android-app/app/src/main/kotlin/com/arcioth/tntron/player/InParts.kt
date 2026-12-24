@@ -6,11 +6,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
+import com.arcioth.tntron.core.Youtube
 import java.io.EOFException
 
-/** Fetches the sound of videos part by part. Asked for all of it at once, YouTube sends it very slowly or not at all. */
+/** Fetches the sound of videos part by part, see [Youtube.PART]. */
 @UnstableApi
-class InParts(private val from: DataSource, private val step: Long = 10L shl 20) : DataSource by from {
+class InParts(private val from: DataSource, private val step: Long = Youtube.PART) : DataSource by from {
     private var whole: DataSpec? = null
     private var at = 0L
     private var end = 0L

@@ -76,7 +76,8 @@ class OnlineTest {
             {"url":"d","mimeType":"audio/webm","bitrate":160000,"audioTrack":{"audioIsDefault":false}},{"mimeType":"audio/webm","bitrate":999999}]}}""")
         assertEquals("b", Youtube.pick(o, "x", false)!!.url)
         val k = Youtube.pick(o, "x", true)!!; assertEquals("a", k.url); assertEquals(5L, k.bytes); assertEquals(130, k.kbps)
-        assertNull(Youtube.pick(JSONObject("""{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in"}}"""), "x", false))
+        val robot = JSONObject("""{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you’re not a bot"}}""")
+        assertNull(Youtube.pick(robot, "x", false)); assertTrue(Youtube.reason(robot), "robot" in Youtube.reason(robot))
         val live = Youtube.pick(JSONObject("""{"playabilityStatus":{"status":"OK"},"videoDetails":{"isLive":true},"streamingData":{"hlsManifestUrl":"h"}}"""), "x", false)!!
         assertTrue(live.live); assertEquals("h", live.url)
     }

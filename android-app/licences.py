@@ -3,7 +3,8 @@
 
 Run it again when a font or a library is added:
     python3 android-app/licences.py OFL.txt APACHE.txt
-with the text of the SIL Open Font License 1.1 and of the Apache License 2.0.
+with the text of the SIL Open Font License 1.1 and of the Apache License 2.0. Which libraries go into the app is said by
+    android-app/gradlew -p android-app app:dependencies --configuration releaseRuntimeClasspath
 """
 import glob
 import json
@@ -71,8 +72,13 @@ def main(ofl, apache):
         ("Sofia Sans Extra Condensed", "ofl", "Copyright 2019 The Sofia Sans Project Authors", "https://github.com/lettersoup/Sofia-Sans"),
         ("Archivo", "ofl", "Copyright 2020 The Archivo Project Authors", "https://github.com/Omnibus-Type/Archivo"),
         ("AndroidX, Compose and Media3", "apache", "Copyright The Android Open Source Project", "https://github.com/androidx"),
-        ("Kotlin", "apache", "Copyright JetBrains s.r.o. and Kotlin Programming Language contributors", "https://github.com/JetBrains/kotlin"),
+        ("Kotlin and its libraries", "apache", "Copyright JetBrains s.r.o. and Kotlin Programming Language contributors", "https://github.com/JetBrains/kotlin"),
+        ("Ktor", "apache", "Copyright JetBrains s.r.o. and contributors", "https://github.com/ktorio/ktor"),
+        ("Guava", "apache", "Copyright The Guava Authors", "https://github.com/google/guava"),
+        ("JSpecify", "apache", "Copyright The JSpecify Authors", "https://github.com/jspecify/jspecify"),
         ("RootEncoder", "apache", "Copyright pedroSG94", "https://github.com/pedroSG94/RootEncoder"),
+        ("Bouncy Castle", "mit", "Copyright (c) 2000-2023 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)", "https://www.bouncycastle.org"),
+        ("SLF4J", "mit", "Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)", "https://www.slf4j.org"),
         ("Lua", "mit", "Copyright (C) 1994-2025 Lua.org, PUC-Rio", "https://www.lua.org"),
         ("mlua", "mit", lua, "https://github.com/mlua-rs/mlua"),
         (f"{len(rust)} Rust libraries", "mit", "\n".join(f"{n}: {c}" for n, c in rust.items()), "https://crates.io"),

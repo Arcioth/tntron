@@ -9,6 +9,9 @@ import java.io.OutputStream
 object Youtube {
     class Stream(val url: String, val mime: String, val kbps: Int, val bytes: Long, val agent: String, val live: Boolean, val untilMs: Long)
 
+    /** How much of a sound is fetched at a time. Asked for all of it at once, YouTube sends it at a crawl. */
+    const val PART = 10L shl 20
+
     private const val API = "https://youtubei.googleapis.com/youtubei/v1/"
     private const val WEB = "Mozilla/5.0 (X11; Linux x86_64)"
 
@@ -104,7 +107,8 @@ object Youtube {
         throw IOException(why)
     }
 
-    private fun reason(d: JSONObject): String = d.optJSONObject("playabilityStatus")?.let { if (it.str("status") == "OK") "" else it.str("reason") } ?: ""
+    fun reason(d: JSONObject): String = d.optJSONObject("playabilityStatus")?.let { if (it.str("status") == "OK") "" else it.str("reason") }.orEmpty()
+        .let { if ("not a bot" in it) "YouTube takes this connection for a robot. Try it later, or in another network" else it }
 
     fun pick(d: JSONObject, agent: String, keep: Boolean): Stream? {
         if (d.optJSONObject("playabilityStatus")?.str("status") != "OK") return null
@@ -119,9 +123,9 @@ object Youtube {
         return Stream(f.getString("url"), f.getString("mimeType"), f.optInt("bitrate") / 1000, f.str("contentLength").toLongOrNull() ?: 0, agent, false, until)
     }
 
-    /** Some answers look fine and then refuse to play. */
+    /** Some answers look fine and then refuse to play. A few bytes come even then, so this asks for as much as the player will. */
     private fun works(s: Stream): Boolean = try {
-        val c = Net.open(s.url, mapOf("User-Agent" to s.agent, "Range" to "bytes=0-1"), 8000)
+        val c = Net.open(s.url, mapOf("User-Agent" to s.agent, "Range" to "bytes=0-${PART - 1}"), 8000)
         try { c.responseCode in 200..299 } finally { c.disconnect() }
     } catch (e: IOException) { false }
 
@@ -130,8 +134,7 @@ object Youtube {
         val s = stream(id(song.id) ?: throw IOException("This is not a YouTube video"), keep = true)
         var at = 0L; var head: ByteArray? = ByteArray(0)
         while (s.bytes == 0L || at < s.bytes) {
-            // Whole files come very slowly, parts of one come at full speed.
-            val part = Net.get(s.url, mapOf("User-Agent" to s.agent, "Range" to "bytes=$at-${at + 9_999_999}"), 30_000)
+            val part = Net.get(s.url, mapOf("User-Agent" to s.agent, "Range" to "bytes=$at-${at + PART - 1}"), 30_000)
             if (part.isEmpty()) break
             at += part.size
             if (head != null) { out.write(M4a.tag(part, song.title, song.artist, cover)); head = null } else out.write(part)
