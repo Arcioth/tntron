@@ -122,10 +122,6 @@ jobs:
           adb install -r try/tntron.apk
           python3 android-app/try/walk.py pictures ${{ matrix.parts }}
 
-      - name: Show the pictures in the log
-        if: always()
-        run: android-app/try/sheet.sh pictures
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
