@@ -46,7 +46,7 @@ class Spoke(val name: String, val note: String = "", val value: String = "", val
 /** What the disc is for right now. The words above it and the disc itself share this. */
 fun spokes(mode: String, a: AppState, x: Actions): List<Spoke> = when (mode) {
     "folders" -> a.library.map { f -> Spoke(f.name, songs(f.count), folder = f) { a.go("folder:" + f.id) } }
-    "settings" -> (functions(a) + SETTINGS).mapNotNull { id -> fn(id, a, x)?.let { f -> Spoke(f.label, f.note, icon = f.icon, open = f.run) } }
+    "settings" -> (functions(a) + settings(a)).mapNotNull { id -> fn(id, a, x)?.let { f -> Spoke(f.title, f.note, icon = f.icon, open = f.run) } }
     "device" -> buildList {
         add(Spoke(phoneName(a), if (a.device == Device.PHONE) "Playing here" else "Paused, keeps its place", icon = if (a.tablet) "tablet" else "phone") { x.use(Device.PHONE) })
         if (a.link.known) add(Spoke(a.link.label, if (a.link.connected) "Linked over ${a.link.via}" else "Not reachable", icon = "pc") { x.use(Device.PC) })
@@ -219,6 +219,8 @@ fun Dial(mode0: String, modifier: Modifier = Modifier) {
                         val from = (min(v, zero) * 60).roundToInt(); val to = (max(v, zero) * 60).roundToInt()
                         for (s in 0..60) drawLine(if (s in from..to) i.text else i.line, ring(-45 + 90f * s / 60, 248f, p), ring(-45 + 90f * s / 60, 266f, p), 3 * p)
                         drawLine(i.text, ring(-45 + 90 * v, 240f, p), ring(-45 + 90 * v, 275f, p), 7 * p, StrokeCap.Butt)
+                        // The part that is being repeated.
+                        if (mode == "song" && n.loopA >= 0 && n.lengthMs > 0) { val a0 = n.loopA / n.lengthMs.toFloat(); val b0 = max(a0, if (n.loopB > 0) n.loopB / n.lengthMs.toFloat() else v); drawArc(i.text, -135 + 90 * a0, 90 * (b0 - a0), false, Offset(mid.x - 273 * p, mid.y - 273 * p), Size(546 * p, 546 * p), style = Stroke(4 * p)) }
                     }
                 }
             }

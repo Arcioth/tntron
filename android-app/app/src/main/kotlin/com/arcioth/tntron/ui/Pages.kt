@@ -43,7 +43,7 @@ fun FunctionPage(id: String) {
             // For designs that leave one of these out.
             "lib" -> Page("Folders") { item { val l = rememberLists(Block("folders", org.json.JSONObject())); Column { l.short(this) } } }
             "sound" -> PresetsPage()
-            "set" -> Page("Setup") { items(SETTINGS.size) { SettingLine(SETTINGS[it], it == 0, it == SETTINGS.lastIndex) } }
+            "set" -> { val all = settings(app); Page("Setup") { items(all.size) { SettingLine(all[it], it == 0, it == all.lastIndex) } } }
             else -> Page("Not here") { item { Note("This page is not part of this design.") } }
         }
     }

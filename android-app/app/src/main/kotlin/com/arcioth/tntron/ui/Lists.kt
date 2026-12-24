@@ -39,7 +39,7 @@ fun rememberLists(b: Block): Lists {
         "folders" -> folderRows(a, x, b.s("style").ifEmpty { when (s.family) { "pixel" -> "dots"; "soft" -> "carousel"; "panels" -> "pairs"; "cover" -> "tiles"; else -> "rows" } }, a.library.take(limit))
         "songs" -> songRows(a, x, b, limit)
         "functions" -> { val ids = if (b.items.isNotEmpty()) b.items.map { it.id } else functions(a); listOf { Functions(ids, b) } }
-        else -> { val ids = if (b.items.isNotEmpty()) b.items.map { it.id } else SETTINGS; ids.mapIndexed { k, id -> { SettingLine(id, k == 0, k == ids.lastIndex) } } }
+        else -> { val ids = if (b.items.isNotEmpty()) b.items.map { it.id } else settings(a); ids.mapIndexed { k, id -> { SettingLine(id, k == 0, k == ids.lastIndex) } } }
     })
 }
 
@@ -54,7 +54,7 @@ private fun Functions(ids: List<String>, b: Block) {
 fun SettingLine(id: String, first: Boolean = true, last: Boolean = true) {
     val f = fn(id) ?: return
     val short = skin.family == "pixel"
-    Line(f.label, if (short) "" else f.note, icon = f.icon, value = if (short) f.note else "", first = first, last = last, onClick = f.run)
+    Line(f.title, if (short) "" else f.note, icon = f.icon, value = if (short) f.note else "", first = first, last = last, onClick = f.run)
 }
 
 private fun playing(a: AppState, f: Folder): Boolean { val s = a.now.song ?: return false; return if (f.source == Source.PC) s.folder == f.id || s.id.startsWith(f.id + "/") else s.folder == f.id }

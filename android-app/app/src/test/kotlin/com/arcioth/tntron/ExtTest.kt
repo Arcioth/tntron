@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 
 /** What the Lua engine says and what becomes of it. */
 class ExtTest {
@@ -45,7 +46,30 @@ class ExtTest {
         // Designs that have their own way to the settings stay as they are.
         assertEquals(1, design(page("now", "settings")).designs!!.single().phone.pages.size)
         assertEquals(1, design("""{"id":"now","body":{"type":"column","children":[{"type":"keys","items":["play","setup"]}]}}""").designs!!.single().phone.pages.size)
+        assertEquals("a sign alone is a way there, too", 1, design("""{"id":"now","body":{"type":"row","children":[{"type":"icon","id":"setup"}]}}""").designs!!.single().phone.pages.size)
         assertEquals(listOf("now", "set"), design(page("now", "title") + "," + page("set", "disc")).designs!!.single().phone.pages.map { it.id })
+    }
+
+    /** The five that come with the app, as the Lua engine hands them over. */
+    private val bundled = JSONArray(File("src/main/assets/designs.json").readText()).let { a -> (0 until a.length()).map { k -> a.getJSONObject(k).let { Design.parse(it.getJSONObject("spec"), it.getString("ext_id")) } } }
+
+    @Test fun nothingIsOutOfReachInAnyDesign() {
+        assertEquals(listOf("android", "cover", "disc", "panels", "pixel"), bundled.map { it.slug }.sorted())
+        val a = AppState()
+        for (d in bundled) for (wide in listOf(false, true)) {
+            a.design = d; a.wide = wide; val where = "${d.label}, ${if (wide) "tablet" else "phone"}"
+            // The disc has the device on itself.
+            for (k in listOf("like", "shuffle", "repeat", "loop", "sleep", "lyrics", "device")) assertTrue("$where: $k", a.layout!!.offers(k) || k == "device" && a.layout!!.offers("disc"))
+            // What a design leaves out is in its settings, and what it has is not there twice.
+            for (k in listOf("search", "queue", "repeat", "loop")) assertTrue("$where: $k", a.layout!!.offers(k) != k in settings(a))
+        }
+        a.design = design(page("now", "title", "nav")).designs!!.single(); a.wide = false
+        assertEquals(listOf("design", "colours", "moving", "search", "queue", "repeat", "loop", "sleep"), settings(a).take(8))
+    }
+
+    @Test fun theRepeatedPartIsSaidInWords() {
+        val a = AppState(); val n = a.now; assertEquals("", loopText(a))
+        n.loopA = 60_000; assertEquals("1:00 to ...", loopText(a)); n.loopB = 83_000; assertEquals("1:00 to 1:23", loopText(a))
     }
 
     @Test fun aMistakeInADesignIsExplained() {

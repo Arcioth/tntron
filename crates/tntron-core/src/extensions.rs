@@ -276,7 +276,7 @@ Place each extension in its own folder inside `~/.config/tntron/extensions/<ext-
 `heading(text)`, `text(text, muted?)`, `badge(text, opts?)`, `row(children)`, `button(id, label, { icon?, accent?, active? })`, `toggle(id, label, value)`, `slider(id, label, min, max, step, value, unit?)`, `progress(label, value, max)`, `input(id, label, value?, { placeholder?, submit_action?, submit_label? })`, `visualizer(mode, { playing?, volume?, speed? })`
 
 ## Lifecycle Hooks
-`on_load(ctx)`, `on_unload(ctx)`, `on_tick(ctx)` (1 Hz), `on_action(ctx, action_id, value)`, `on_event(ctx, event_name, payload)` (`"trackChange"`, `"playbackStateChange"`, `"lyricsLoaded"`, `"rssFetched"`, `"ytSearch"`, `"ytPlaying"`, `"ytDownloaded"`)
+`on_load(ctx)`, `on_unload(ctx)`, `on_tick(ctx)` (1 Hz), `on_action(ctx, action_id, value)`, `on_event(ctx, event_name, payload)` (`"trackChange"`, `"playbackStateChange"`, `"libraryChange"`, `"lyricsLoaded"`, `"rssFetched"`, `"ytSearch"`, `"ytPlaying"`, `"ytDownloaded"`)
 "#;
         let _ = std::fs::write(api_doc_path, doc);
     }

@@ -6,7 +6,7 @@ local function player(share, dock)
     return d.box{
         d.backdrop{ fill = true, share = share },
         d.column{ fill = true, safe = true,
-            d.row{ arrange = "between", pad = { 14, 8, 14, 0 }, d.device{}, d.icon{ id = "like" } },
+            d.row{ arrange = "between", pad = { 14, 8, 14, 0 }, d.device{}, d.row{ d.icon{ id = "loop" }, d.icon{ id = "like" } } },
             d.space{ weight = 1, when = "nolyrics" },
             d.lyrics{ weight = 1, when = "lyrics", words = 30, pad = { 20, 0, 20, 0 } },
             d.title{ size = 44, lines = 2, sub = 17, subgap = 7, pad = { 22, 0, 22, 0 } },

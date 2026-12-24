@@ -401,6 +401,8 @@ pub struct CoreState {
     pub error_banner: Option<String>,
     next_toast_id: u64,
     ext_tick_divider: u8,
+    /// Folders or songs came or went, and extensions have not been told yet.
+    library_changed: bool,
     stats_tick_divider: u8,
     pending_profile_import: Option<ProfileConfig>,
     dirty_persist: bool,
@@ -501,6 +503,7 @@ impl CoreState {
             error_banner: None,
             next_toast_id: 1,
             ext_tick_divider: 0,
+            library_changed: false,
             stats_tick_divider: 0,
             pending_profile_import: None,
             dirty_persist: false,
@@ -1918,6 +1921,7 @@ impl CoreState {
                 }
             })
             .collect();
+        self.library_changed |= !old_cards.iter().map(|c| &c.path).eq(self.folder_cards.iter().map(|c| &c.path));
     }
 
     pub fn refresh_all_tracks(&mut self) {
@@ -1929,6 +1933,7 @@ impl CoreState {
             }
             tracks.push(Arc::new(track));
         }
+        self.library_changed |= !tracks.iter().map(|t| &t.path).eq(self.all_library_tracks.iter().map(|t| &t.path));
         self.all_library_tracks = tracks;
     }
 
@@ -3524,6 +3529,9 @@ impl CoreState {
             if self.ext_tick_divider >= 5 {
                 self.ext_tick_divider = 0;
                 let mut tick_fx = CommandEffects::default();
+                if std::mem::take(&mut self.library_changed) {
+                    self.dispatch_ext_event("libraryChange", &mut tick_fx);
+                }
                 self.dispatch_ext_tick(&mut tick_fx);
                 cmds.extend(tick_fx.mpv_cmds);
                 if self.dirty_persist {
@@ -5264,6 +5272,48 @@ mod tests {
         )));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_extensions_hear_of_a_new_folder() {
+        let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("tntron_new_folder_{unique}"));
+        let (music, ext_dir) = (root.join("music"), root.join("exts"));
+        std::fs::create_dir_all(music.join("Gym")).unwrap();
+        let dir = ext_dir.join("counter");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("manifest.json"), r#"{"id":"me.counter","name":"Counter","version":"1.0","main":"main.lua","permissions":["library:read","storage","fs:write","ui:sidebar"]}"#).unwrap();
+        std::fs::write(
+            dir.join("main.lua"),
+            r#"local heard = 0
+            function on_action() tntron.fs.create_folder("Road trip") end
+            function on_event(_, name)
+                if name ~= "libraryChange" then return end
+                heard = heard + 1
+                tntron.storage.set("heard", heard)
+                tntron.storage.set("folders", #tntron.library.folders())
+            end"#,
+        )
+        .unwrap();
+
+        let mut s = CoreState::with_paths(music, None, Some(ext_dir.clone()));
+        s.ext_host.discover(&ext_dir);
+        s.handle_command(CoreCommand::ToggleExtension("me.counter".into()));
+        assert!(s.ext_host.has_enabled());
+        let second = |s: &mut CoreState| (0..5).for_each(|_| drop(s.check_timers()));
+        let kept = |s: &CoreState, key: &str| s.persisted.extension_storage.get("me.counter").and_then(|m| m.get(key)).and_then(|v| v.as_i64());
+        second(&mut s);
+        let before = kept(&s, "heard").unwrap_or(0);
+
+        s.handle_command(CoreCommand::TriggerExtAction { ext_id: "me.counter".into(), action_id: "go".into(), value: serde_json::Value::Null });
+        second(&mut s);
+        assert_eq!((kept(&s, "heard"), kept(&s, "folders")), (Some(before + 1), Some(2)));
+        // Nothing new, nothing said.
+        s.refresh_root_folders();
+        s.refresh_all_tracks();
+        second(&mut s);
+        assert_eq!(kept(&s, "heard"), Some(before + 1));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

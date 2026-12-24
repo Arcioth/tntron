@@ -255,6 +255,7 @@
                     "items": [
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep",
                       "sound"
@@ -404,6 +405,7 @@
                   "items": [
                     "shuffle",
                     "repeat",
+                    "loop",
                     "lyrics",
                     "sleep",
                     "queue"
@@ -499,8 +501,17 @@
                             "type": "device"
                           },
                           {
-                            "id": "like",
-                            "type": "icon"
+                            "children": [
+                              {
+                                "id": "loop",
+                                "type": "icon"
+                              },
+                              {
+                                "id": "like",
+                                "type": "icon"
+                              }
+                            ],
+                            "type": "row"
                           }
                         ],
                         "pad": [
@@ -852,8 +863,17 @@
                           "type": "device"
                         },
                         {
-                          "id": "like",
-                          "type": "icon"
+                          "children": [
+                            {
+                              "id": "loop",
+                              "type": "icon"
+                            },
+                            {
+                              "id": "like",
+                              "type": "icon"
+                            }
+                          ],
+                          "type": "row"
                         }
                       ],
                       "pad": [
@@ -1049,6 +1069,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -1089,6 +1110,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -1129,6 +1151,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -1169,6 +1192,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -1239,6 +1263,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -1297,6 +1322,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -1355,6 +1381,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -1413,6 +1440,7 @@
                       "like",
                       "shuffle",
                       "repeat",
+                      "loop",
                       "lyrics",
                       "sleep"
                     ],
@@ -2282,6 +2310,20 @@
                         ],
                         "type": "slider",
                         "what": "spatial"
+                      },
+                      {
+                        "height": 20,
+                        "type": "space"
+                      },
+                      {
+                        "columns": 3,
+                        "items": [
+                          "repeat",
+                          "loop",
+                          "sleep"
+                        ],
+                        "tall": 72,
+                        "type": "keys"
                       }
                     ],
                     "type": "scroll",

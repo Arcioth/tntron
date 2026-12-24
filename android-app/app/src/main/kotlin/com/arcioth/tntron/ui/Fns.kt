@@ -4,15 +4,21 @@ import androidx.compose.runtime.Composable
 import com.arcioth.tntron.core.Device
 import com.arcioth.tntron.core.Repeat
 import com.arcioth.tntron.core.Themes
+import com.arcioth.tntron.core.clock
 
-/** What a key does, whatever it looks like. Designs name these in their `keys`, `buttons`, `chips` and `nav`. */
-class Fn(val icon: String, val label: String, val on: Boolean = false, val hot: Boolean = false, val note: String = "", val name: String = label, val run: () -> Unit)
+/**
+ * What a key does, whatever it looks like. Designs name these in their `keys`, `buttons`, `chips` and `nav`.
+ * [label] stands on a key, [title] in a list next to the [note], and [name] is what a screen reader says.
+ */
+class Fn(val icon: String, val label: String, val on: Boolean = false, val hot: Boolean = false, val note: String = "", val name: String = label, val title: String = label, val run: () -> Unit)
 
 fun deviceIcon(a: AppState) = if (a.device == Device.PC) "pc" else if (a.tablet) "tablet" else "phone"
 fun deviceName(a: AppState) = if (a.device == Device.PC) a.link.label else if (a.tablet) "This tablet" else "This phone"
 fun phoneName(a: AppState) = if (a.tablet) "This tablet" else "This phone"
 fun themeName(a: AppState): String = when (a.colours) { "cover" -> "From the cover"; "wallpaper" -> "From the wallpaper"; else -> a.themes.firstOrNull { "theme:" + it.slug == a.colours }?.label ?: Themes.openify.label }
 fun sleepText(a: AppState): String { val u = a.now.sleepUntil; return if (u <= 0) "Off" else "${((u - a.clock()) / 60_000 + 1).coerceAtLeast(1)} min" }
+/** The part of the song that is being repeated, while there is one. */
+fun loopText(a: AppState): String { val n = a.now; return if (n.loopA < 0) "" else clock(n.loopA) + " to " + if (n.loopB < 0) "..." else clock(n.loopB) }
 
 @Composable
 fun fn(id: String): Fn? = fn(id, app, acts)
@@ -26,11 +32,11 @@ fun fn(id: String, a: AppState, x: Actions): Fn? {
         "next" -> Fn("next", "", name = "Next song") { x.next() }
         "like" -> Fn(if (n.liked) "star" else "star0", "Like", n.liked) { x.like() }
         "shuffle" -> Fn("shuffle", "Mix", n.shuffle, name = "Shuffle") { x.shuffle() }
-        "repeat" -> Fn("repeat", if (n.repeat == Repeat.ONE) "This song" else "Repeat", n.repeat != Repeat.OFF, note = when (n.repeat) { Repeat.OFF -> "Off"; Repeat.ALL -> "The whole list"; Repeat.ONE -> "This song" }) { x.repeat() }
+        "repeat" -> Fn("repeat", if (n.repeat == Repeat.ONE) "This song" else "Repeat", n.repeat != Repeat.OFF, note = when (n.repeat) { Repeat.OFF -> "Off"; Repeat.ALL -> "The whole list"; Repeat.ONE -> "This song" }, title = "Repeat") { x.repeat() }
         "lyrics" -> Fn("lyrics", "Lyrics", a.showLyrics) { x.lyricsMode(!a.showLyrics) }
         "device" -> Fn(deviceIcon(a), if (pc) "PC" else if (a.tablet) "Tablet" else "Phone", hot = pc, name = "Where it plays: ${deviceName(a)}") { a.sheet = "device" }
         "sleep" -> Fn("timer", if (n.sleepUntil > 0) sleepText(a) else "Sleep", n.sleepUntil > 0, note = sleepText(a), name = "Sleep timer") { a.sheet = "sleep" }
-        "loop" -> Fn("loop", if (n.loopA >= 0 && n.loopB < 0) "Set B" else "A-B", n.loopA >= 0, name = "Repeat a part") { x.loopMark() }
+        "loop" -> Fn("loop", if (n.loopA >= 0 && n.loopB < 0) "Set B" else "A-B", n.loopA >= 0, note = loopText(a).ifEmpty { "Off" }, name = "Repeat a part", title = "Repeat a part") { x.loopMark() }
         "queue" -> Fn("queue", "Next up") { a.go("queue") }
         "search" -> Fn("search", "Search") { a.go("search") }
         "sound" -> Fn("sliders", "Sound", note = n.sound.preset) { a.go("sound") }
@@ -65,5 +71,6 @@ fun fn(id: String, a: AppState, x: Actions): Fn? {
 /** Everything tntron can do besides playing: shown as keys. */
 fun functions(a: AppState): List<String> = listOf("youtube", "podcasts", "handoff", "stream", "stats", "extensions") + a.extTabs.map { "ext:${it.ext}/${it.id}" }
 
-/** Shown as a list below the functions. */
-val SETTINGS = listOf("design", "colours", "moving", "sleep", "widget", "music", "link", "words", "about")
+/** Shown as a list below the functions. What the design has no key for is among them, so nothing gets out of reach. */
+fun settings(a: AppState): List<String> =
+    listOf("design", "colours", "moving") + listOf("search", "queue", "repeat", "loop").filter { a.layout?.offers(it) != true } + listOf("sleep", "widget", "music", "link", "words", "about")

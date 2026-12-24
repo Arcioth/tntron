@@ -288,8 +288,12 @@ private fun TimeBlock(b: Block, m: Modifier) {
     val t = ticking(4)
     val size = b.f("size", 14f)
     Row(m.fillMaxWidth(), Arrangement.SpaceBetween) {
-        val at = clock(n.position(t.value)); val end = clock(n.lengthMs)
-        if (skin.family == "pixel" || skin.family == "disc") { Say(at, size, lh = 1f); Say(end, size, lh = 1f) } else { Read(at, size); Read(end, size) }
+        val part = loopText(app)
+        for ((k, w) in listOf(clock(n.position(t.value)), part, clock(n.lengthMs)).withIndex()) {
+            if (w.isEmpty()) continue
+            val c = if (k == 1) ink.accent else ink.text
+            if (skin.family == "pixel" || skin.family == "disc") Say(w, size, color = c, lh = 1f) else Read(w, size, color = if (k == 1) c else ink.muted)
+        }
     }
 }
 

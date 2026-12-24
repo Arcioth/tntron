@@ -17,7 +17,9 @@ local function sound(tall)
         d.presets{ tall = 56 },
         d.slider{ what = "speed", pad = { 0, 14, 0, 0 } },
         d.slider{ what = "pitch", pad = { 0, 16, 0, 0 } },
-        d.slider{ what = "spatial", pad = { 0, 16, 0, 0 } } }
+        d.slider{ what = "spatial", pad = { 0, 16, 0, 0 } },
+        d.space{ height = 20 },
+        d.keys{ columns = 3, tall = 72, "repeat", "loop", "sleep" } }
 end
 
 local setup = d.scroll{ weight = 1, bottom = 0,

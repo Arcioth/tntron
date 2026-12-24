@@ -224,7 +224,11 @@ class Hub private constructor(val app: Application) : Actions {
     override fun volume(v: Int) { if (onPc) pc.volume(v) else player.volume(v) }
     override fun mute() { if (onPc) pc.mute() else player.mute() }
     override fun sleep(minutes: Int) { if (onPc) pc.sleep(minutes) else player.sleep(minutes) }
-    override fun loopMark() { if (onPc) pc.loopMark() else player.loopMark() }
+    override fun loopMark() {
+        if (onPc) pc.loopMark() else player.loopMark()
+        // Most designs only have a small sign for it, so it says what comes next.
+        val n = state.now; if (n.loopA >= 0 && n.loopB < 0) toast("Repeats from ${clock(n.loopA)}. Press again where it should end")
+    }
     override fun sound(s: Sound) { if (onPc) pc.sound(s) else soundHere(s) }
     fun soundHere(s: Sound) { player.sound(s); saveSoon() }
 

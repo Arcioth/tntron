@@ -13,7 +13,7 @@ class Block(val type: String, private val o: JSONObject) {
     val items: List<Item> = o.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { Item.of(a.opt(it)) } } ?: emptyList()
 
     /** Whether this block, or one inside it, is a [type] or has the key [key]. */
-    fun holds(type: String, key: String = ""): Boolean = this.type == type || (key.isNotEmpty() && items.any { it.id == key }) || children.any { it.holds(type, key) }
+    fun holds(type: String, key: String = ""): Boolean = this.type == type || (key.isNotEmpty() && (s("id") == key || items.any { it.id == key })) || children.any { it.holds(type, key) }
 
     fun has(k: String) = o.has(k)
     fun s(k: String, d: String = ""): String = o.str(k, d)
@@ -52,7 +52,11 @@ class PageSpec(val id: String, val label: String, val icon: String, val edge: Bo
 
 /** The pages for one shape of screen. [frame] stays on screen around them; its `slot` block is where they go. */
 class Layout(val pages: List<PageSpec>, val frame: Block? = null) {
+    private val names = buildSet { fun look(b: Block) { add(b.type); add(b.s("id")); for (k in b.items) add(k.id); for (c in b.children) look(c) }; for (p in pages) look(p.body); frame?.let { look(it) } }
+
     fun page(id: String): PageSpec? = pages.firstOrNull { it.id == id }
+    /** Whether it has a key of this name anywhere, or a block. */
+    fun offers(id: String) = id in names
     val home: String get() = pages.first().id
 }
 

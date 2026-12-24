@@ -17,7 +17,7 @@ local function now()
         d.row{ arrange = "between", pad = { 14, 6, 14, 0 }, d.icon{ id = "close" }, d.device{}, d.icon{ id = "like" } },
         cover, title, seek, time, buttons,
         d.volume{ when = "pc", pad = { 4, 14, 4, 0 } },
-        d.buttons{ style = "tray", pad = { 20, 18, 20, 18 }, "shuffle", "repeat", "lyrics", "sleep", "sound" },
+        d.buttons{ style = "tray", pad = { 20, 18, 20, 18 }, "shuffle", "repeat", "loop", "lyrics", "sleep", "sound" },
         d.space{ height = "bottom" } } }
 end
 
@@ -66,7 +66,7 @@ function on_load()
                     d.row{ arrange = "between", pad = { 20, 0, 20, 0 }, d.device{}, d.icon{ id = "like" } },
                     cover, title, seek, time, buttons,
                     d.volume{ when = "pc", pad = { 12, 14, 12, 0 } },
-                    d.buttons{ style = "tray", color = "line", pad = { 30, 18, 30, 26 }, "shuffle", "repeat", "lyrics", "sleep", "queue" } } },
+                    d.buttons{ style = "tray", color = "line", pad = { 30, 18, 30, 26 }, "shuffle", "repeat", "loop", "lyrics", "sleep", "queue" } } },
             pages = { d.page{ id = "now", label = "Library", icon = "folder", nav = false, library } },
         },
     }

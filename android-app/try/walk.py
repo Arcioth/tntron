@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Walks through the app on a connected phone, checks that it does what it should and keeps a picture of every page.
 
-walk.py OUT [part...]  parts: buttons start play pages designs life tablet ext file widget car pc online stream
+walk.py OUT [part...]  parts: buttons start play pages designs life tablet repeats ext file widget car pc online stream
 The computer this runs on plays the PC: for `pc` tntron has to run on it with its messages in pc.log.
 """
-import os, re, shutil, socket, subprocess, sys, time, traceback, zipfile
+import json, os, re, socket, subprocess, sys, time, traceback, zipfile
 import xml.etree.ElementTree as ET
 
 PKG = "com.arcioth.tntron"
@@ -58,14 +58,24 @@ def nodes():
     return []
 
 
+def edges(n):
+    return list(map(int, re.findall(r"\d+", n["bounds"])))
+
+
 def middle(n):
-    a, b, c, d = map(int, re.findall(r"\d+", n["bounds"]))
+    a, b, c, d = edges(n)
     return (a + c) // 2, (b + d) // 2
 
 
 def holds(n, spot):
-    a, b, c, d = map(int, re.findall(r"\d+", n["bounds"]))
+    a, b, c, d = edges(n)
     return a <= spot[0] <= c and b <= spot[1] <= d
+
+
+def press(n):
+    x, y = middle(n)
+    sh(f"input tap {x} {y}")
+    time.sleep(0.9)
 
 
 def find(text, all=None, part=False):
@@ -228,11 +238,32 @@ def toggle(name, on=True):
         named = [middle(n) for n in all if n["content-desc"] == name]
         return [n for n in all if n["checkable"] == "true" and any(holds(n, m) for m in named)]
     hit = seek(switch)
+    if hit and middle(hit[0])[1] > list(size())[1] * .93:
+        swipe_up(); hit = switch(nodes())  # only its edge was in sight, where Android listens for swipes
     if not hit:
         return check(f"there is a switch called '{name}'", False, " ".join(str(n) for n in find(name))[:900] or words())
     if (hit[0]["checked"] == "true") != on:
         x, y = middle(hit[0]); sh(f"input tap {x} {y}"); time.sleep(1.5); hit = switch(nodes())
     return check(f"'{name}' is {'on' if on else 'off'}", bool(hit) and (hit[0]["checked"] == "true") == on)
+
+
+def rows_below(text, all=None):
+    """The lines of a list under a heading or a key."""
+    all = nodes() if all is None else all; mark = find(text, all); wide = list(size())[0] * .8
+    if not mark:
+        return []
+    # The small player at the bottom is as wide as a line, too.
+    player = [middle(n) for n in find("Next song", all)]; below = edges(mark[-1])[3]
+    hits = [n for n in all if n["clickable"] == "true" and edges(n)[1] >= below - 4 and edges(n)[2] - edges(n)[0] > wide and not any(holds(n, m) for m in player)]
+    return sorted(hits, key=lambda n: edges(n)[1])
+
+
+def choose(name):
+    """Picks a file in Android's own list of files."""
+    time.sleep(3)
+    if not find(name, part=True) and tap("Show roots", need=False):
+        time.sleep(1); tap("Downloads", last=True, need=False); time.sleep(2)
+    tap(name, part=True); time.sleep(3)
 
 
 def wheel(name):
@@ -301,7 +332,7 @@ def play():
     check("three different songs came", len(set(names)) == 3, " / ".join(names))
     # The middle song has one before and one after it, so the card shows all keys.
     media("previous", 1); media("previous", 2); sh("cmd statusbar expand-notifications"); time.sleep(4); shot("notification"); sh("cmd statusbar collapse"); time.sleep(1)
-    media("pause"); check("pause pauses", not session()["playing"])
+    media("next"); media("pause"); check("pause pauses", not session()["playing"])
 
 @part
 def pages():
@@ -346,6 +377,10 @@ def designs():
         sh("input keyevent BACK"); time.sleep(0.6)
         for p in {"Disc": ("Song", "Folders", "Sound", "Settings"), "Android": ("Library", "Sound", "Settings"), "Panels": ("Player", "Library", "Sound", "Settings"), "Cover": ("Player", "Library", "Sound", "Settings"), "Pixel": ("Song",)}[d]:
             page(p); clear[p] = shot(f"{d.lower()}-{p.lower()}")
+        if d == "Disc":
+            page("Song"); was = session()["at"]; w, h = size()
+            sh(f"input swipe {int(w * .25)} {int(h * .55)} {int(w * .7)} {int(h * .55)} 700"); time.sleep(1.5)
+            check("turning the disc moves through the song", session()["at"] - was > 5000, f"from {was} to {session()['at']} ms"); shot("disc-turned")
         if not check(f"Android's three buttons can be seen in {d}", min(clear.values()) > .35, ", ".join(f"{k} {v:.2f}" for k, v in clear.items())) and d == "Disc":
             buttons_info()
             sh("input keyevent HOME"); time.sleep(2); launch(); print("after a visit to the home screen:", shot("back-from-home"))
@@ -373,6 +408,36 @@ def tablet():
     for turn, name in ((1, "wide"), (0, "tall")):
         sh(f"settings put system user_rotation {turn}"); time.sleep(3); launch(); shot("tablet-" + name); check(f"the {name} tablet draws", alive())
     sh("wm size reset"); sh("wm density reset"); sh("settings put system user_rotation 0")
+    # Android can make all text larger.
+    sh("settings put system font_scale 1.3"); time.sleep(3); launch()
+    for p in ("Song", "Folders", "Sound", "Setup"):
+        page(p); shot("large-text-" + p.lower())
+    check("it draws with large text", alive()); sh("settings put system font_scale 1.0"); time.sleep(3); launch()
+
+
+@part
+def repeats():
+    """A part of a song again and again, a finger across the picture, and the end of a song as the end of the evening."""
+    page("Folders"); tap("Night drive", part=True); tap("Last Tram Home", part=True); time.sleep(1)
+    # A screen that never stands still cannot be read, so the music rests while the script looks for things.
+    media("pause", 1); page("Sound"); key = seek(lambda all: find("Repeat a part", all))
+    if check("there is a key for repeating a part", bool(key), words()):
+        media("play", 4); press(key[0]); shot("repeats-from"); time.sleep(6); press(key[0]); shot("repeats-to")
+        media("pause", 1); page("Song"); shot("repeats"); said = " ".join(n["text"] for n in find(" to ", part=True))
+        t = [(int(m) * 60 + int(x)) * 1000 for m, x in re.findall(r"(\d+):(\d\d)", said)]; at = []
+        if check("the song says which part repeats", len(t) == 2 and 3000 < t[1] - t[0] < 15_000, said or words()):
+            media("play", 1)
+            for _ in range(12):
+                at.append(session()["at"]); time.sleep(1.5)
+            check("the part plays again and again", any(y < x for x, y in zip(at, at[1:])) and min(at) >= t[0] - 1500 and max(at) <= t[1] + 1500, f"{said}: {at}")
+        media("pause", 1); page("Sound"); key = seek(lambda all: find("Repeat a part", all)); press(key[0]); page("Song"); check("a third press ends it", not find(" to ", part=True), words())
+    picture = find("Song position")
+    if check("the picture can be rubbed", bool(picture), words()):
+        a, b, c, d = edges(picture[0]); y = (b + d) // 2
+        sh(f"input swipe {a + (c - a) // 4} {y} {a + (c - a) * 9 // 10} {y} 600"); time.sleep(1); shot("rubbed")
+        check("a finger across the picture moves through the song", 78_000 < session()["at"] < 94_000, f"at {session()['at']} of 95000 ms")
+    page("Sound"); seek(lambda all: find("Sleep timer", all)); tap("Sleep timer"); time.sleep(0.5); shot("sleep-timer"); tap("End of song"); media("play", 1)
+    check("the music stops at the end of the song", until(lambda: not session()["playing"], 30) and "Low Orbit" in session()["what"], str(session()["what"])); shot("asleep")
 
 @part
 def ext():
@@ -393,9 +458,10 @@ def ext():
     for scene in ("Snow", "Runner", "Circle", "Bars"):
         media("pause", 1); tap(scene); media("play", 2); shot("scene-" + scene.lower())
     media("pause", 1)
-    open_from("Setup", "Playlists"); time.sleep(1); typing("Road trip", "Playlist folder name..."); tap("Create"); time.sleep(1.5); shot("playlists")
-    check("a new playlist is there", there("Road trip"))
-    tap("Road trip (0)", need=False); time.sleep(1); tap("Add Current Track"); time.sleep(4); shot("playlist-with-song")
+    open_from("Setup", "Playlists"); time.sleep(1); typing("Road trip", "Playlist folder name...", enter=True); time.sleep(1.5); shot("playlists")
+    check("a new playlist is there by itself", there("Road trip (0)"), words())
+    tap("Road trip (0)"); time.sleep(1); scroll_to("Add Current Track"); tap("Add Current Track"); time.sleep(4); shot("playlist-with-song")
+    check("the song is in it", there("Road trip (1)"), words())
     page("Folders"); check("the folder of the extension shows up with the others", there("Road trip")); shot("folders-with-new-one")
     open_from("Setup", "Neat Facts"); time.sleep(1); tap("Next Fact"); time.sleep(1); shot("neat-facts")
     open_from("Setup", "Extensions"); scroll_to("Better Themes"); tap("Better Themes"); time.sleep(1); shot("better-themes")
@@ -414,16 +480,17 @@ def file():
     man = open(src + "/manifest.json").read().replace("tntron.design-disc", "me.design-mine").replace("Disc Design", "My Own Design")
     with zipfile.ZipFile("mine.zip", "w") as z:
         z.writestr("design-mine/manifest.json", man); z.writestr("design-mine/main.lua", lua)
-    adb("push", "mine.zip", "/sdcard/Download/mine.zip"); time.sleep(1)
-    sh("content call --method scan_volume --uri content://media --arg external_primary")
-    open_from("Setup", "Design"); swipe_up(); tap("Add a design"); time.sleep(3); shot("file-picker")
-    if not find("mine.zip", part=True):
-        if tap("Show roots", need=False):
-            time.sleep(1); tap("Downloads", last=True, need=False); time.sleep(2); shot("file-picker-2")
-    tap("mine.zip", part=True); time.sleep(3); shot("added")
+    json.dump({"tnt_format": "tntron-theme-v1", "name": "Walk", "config": {"label": "Walk Colours", "base": "#101a14", "text": "#fff4e0", "accent": "#ff7a50"}}, open("walk.tnt", "w"))
+    for f in ("mine.zip", "walk.tnt"):
+        adb("push", f, "/sdcard/Download/" + f)
+    time.sleep(1); sh("content call --method scan_volume --uri content://media --arg external_primary")
+    open_from("Setup", "Design"); swipe_up(); tap("Add a design"); choose("mine.zip"); shot("added")
     check("the new design is on the list", there("My own")); scroll_to("My own"); tap("My own"); time.sleep(1.5); shot("own-design")
     line = row("My own"); check("the list says which one is on", bool(line) and "true" in (line["checked"], line["selected"]), str(line))
     page("Settings"); check("the copied design draws", alive() and there("Folders"), words()); shot("own-settings"); wheel("Design"); tap("Pixel"); time.sleep(1.5); shot("pixel-again")
+    # A theme that somebody made on the PC.
+    open_from("Setup", "Colours"); scroll_to("Open a .tnt theme"); tap("Open a .tnt theme"); choose("walk.tnt"); shot("theme-opened")
+    check("the colours of a .tnt file are on", there("Walk Colours"), words()); page("Song"); shot("song-in-walk-colours")
 
 
 @part
@@ -495,6 +562,16 @@ def pc():
     page("Folders"); tap("Slow Sunday", part=True); time.sleep(2); tap("Salt Flats", part=True, hold=True); time.sleep(1); shot("pc-song-menu")
     tap("Play on this phone"); time.sleep(4); s = session(); shot("pc-song-on-phone")
     check("a song of the PC plays on the phone", s["playing"] and "Salt Flats" in s["what"], f"{s['what']} at {s['at']} ms")
+    media("pause", 1)
+    # The PC is switched off while the phone controls it, and comes back later.
+    page("Song"); tap("Where it plays: This phone"); time.sleep(1); tap(name, need=False) or tap(name.split(".")[0], part=True); sh("input keyevent BACK"); time.sleep(1)
+    subprocess.run(["pkill", "-f", "try/headless"]); time.sleep(6); shot("pc-gone"); print("the PC is gone:", words())
+    open_from("Setup", "Linked PC"); check("the phone says that the PC is gone", until(lambda: not find("Linked over Wi-Fi", part=True), 20), words()); shot("pc-gone-link")
+    env = dict(os.environ, XDG_CONFIG_HOME=os.path.abspath("conf"), XDG_RUNTIME_DIR=os.path.abspath("run"))
+    subprocess.Popen(["try/headless", os.path.abspath("music")], env=env, stdout=open("pc.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
+    check("the link comes back with the PC", until(lambda: find("Linked over Wi-Fi", part=True), 60), words()); shot("pc-back")
+    sh(f"am force-stop {PKG}"); time.sleep(1); launch(); open_from("Setup", "Linked PC")
+    check("the link is still there after a restart", until(lambda: find("Linked over Wi-Fi", part=True), 30), words()); shot("linked-again")
     print("--- what the PC said"); print(pc_says()[-2500:])
 
 
@@ -514,7 +591,14 @@ def online():
             size = sh("ls -l /sdcard/Music/tntron 2>/dev/null").strip().replace("\n", " ")
             check("the saved song is on the phone", bool(got), size); print("saved:", size)
     open_from("Setup", "Podcasts"); typing("history", "Name of a show, or its feed address", enter=True); time.sleep(5); shot("podcasts")
-    print("podcasts:", words())
+    shows = rows_below("Found")
+    if check("podcasts are found", bool(shows), words()):
+        press(shows[0]); until(lambda: rows_below("Follow"), 20); time.sleep(1); shot("podcast"); episodes = rows_below("Follow")
+        if check("a show has episodes", bool(episodes), words()):
+            press(episodes[0]); s = until(lambda: (lambda v: v["playing"] and v["at"] > 1500 and v)(session()), 40)
+            shot("podcast-plays"); check("an episode plays", bool(s), f"{session()['what']} {words()}"); media("pause", 1)
+            tap("Follow"); time.sleep(1); sh("input keyevent BACK"); time.sleep(1.5); swipe_up(); swipe_up(); shot("podcasts-mine")
+            check("the show is one of mine now", scroll_to("Your shows"), words())
     page("Folders"); tap("Slow Sunday", part=True); time.sleep(1); tap("Never Gonna Give You Up", part=True); page("Song"); tap("Lyrics"); time.sleep(8); shot("lyrics-online")
     print("lyrics:", words())
     page("Song"); open_from("Setup", "Lyrics"); tap("German"); time.sleep(1); page("Song"); time.sleep(8); shot("lyrics-german"); print("translated:", words())

@@ -325,7 +325,7 @@ tntron.themes.register({
 | `on_unload(ctx)` | Extension disabled or before hot-reload |
 | `on_tick(ctx)` | Once per second (1 Hz) while active |
 | `on_action(ctx, action_id, val)` | User interacted with widget (`button`, `toggle`, `slider`, `input`) or clipboard paste completed |
-| `on_event(ctx, name, payload)` | `"trackChange"`, `"playbackStateChange"`, `"lyricsLoaded"`, `"rssFetched"`, `"ytSearch"`, `"ytPlaying"`, `"ytDownloaded"`, `"mcTelemetry"`, `"mcEvent"` |
+| `on_event(ctx, name, payload)` | `"trackChange"`, `"playbackStateChange"`, `"libraryChange"` (folders or songs came or went), `"lyricsLoaded"`, `"rssFetched"`, `"ytSearch"`, `"ytPlaying"`, `"ytDownloaded"`, `"mcTelemetry"`, `"mcEvent"` |
 
 ### `.tnt` Share & Bundle Envelopes
 
@@ -511,7 +511,7 @@ function on_load()
 end
 ```
 
-The manifest needs `"permissions": ["designs:register"]` and `"platforms": ["android"]`. Only a page with the id `now` is required; pages that a design leaves out (`lib`, `sound`, `set`) are still there and get a plain form.
+The manifest needs `"permissions": ["designs:register"]` and `"platforms": ["android"]`. Only a page with the id `now` is required; pages that a design leaves out (`lib`, `sound`, `set`) are still there and get a plain form. The same goes for keys: `search`, `queue`, `repeat` and `loop` show up in the settings of a design that has none for them.
 
 **`skin`** sets the look: `family` is `pixel`, `disc`, `soft`, `panels` or `cover`; `corner`, `gap`, `side`, `row`, `song` and `head` are sizes, `display` and `body` typefaces (`pixel`, `text`, `round`, `narrow`, `wide`, `mono`), and `icons = "pixel"` turns icons into pixels. Colours always come from the theme somebody picked.
 

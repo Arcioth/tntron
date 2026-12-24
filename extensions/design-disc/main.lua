@@ -7,7 +7,7 @@ local function page(id, label, icon, mode)
     return d.page{ id = id, label = label, icon = icon, d.column{
         d.nav{},
         d.above{ mode = mode, weight = 1, pad = { 20, 6, 14, 4 }, size = 86,
-            "like", "shuffle", "repeat", "lyrics", "sleep" },
+            "like", "shuffle", "repeat", "loop", "lyrics", "sleep" },
         d.disc{ mode = mode, height = "65%" } } }
 end
 
@@ -15,7 +15,7 @@ local function side(id, label, icon, mode)
     return d.page{ id = id, label = label, icon = icon, d.column{ pad = { 16, 8, 0, 0 },
         d.nav{},
         d.above{ mode = mode, weight = 1, pad = { 20, 10, 14, 4 }, size = 116,
-            "like", "shuffle", "repeat", "lyrics", "sleep" },
+            "like", "shuffle", "repeat", "loop", "lyrics", "sleep" },
         d.scroll{ height = "38%", when = "music", d.folders{ style = "names", pad = { 20, 0, 12, 0 } } } } }
 end
 

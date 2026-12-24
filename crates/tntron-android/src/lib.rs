@@ -117,17 +117,22 @@ impl Engine {
         if let Some(p) = ask.playback {
             self.playback = p;
         }
+        // Those that start now get the songs along the way.
+        let tell = ask.library.is_some() && !matches!(ask.what, What::Start);
         if let Some(l) = ask.library {
             self.library = Arc::new(l);
         }
         let mut error = None;
-        let commands = match self.run(ask.what) {
+        let mut commands = match self.run(ask.what) {
             Ok(c) => c,
             Err(e) => {
                 error = Some(e);
                 Vec::new()
             }
         };
+        if tell {
+            commands.extend(self.host.dispatch_event("libraryChange", &self.playback, &self.library, &self.storage));
+        }
         let mut out = json!({ "commands": self.keep(commands) });
         if let Some(e) = error {
             out["error"] = e.into();
@@ -432,6 +437,41 @@ mod tests {
         assert!(off.iter().any(|c| c["action"] == "clear_audio_filter" && c["ext"] == id("better-speed").as_str()));
         assert_eq!(p.card(&id("equalizer"))["on"], true);
         assert_eq!(p.list("designs", "slug").len(), 5, "looks are not part of all");
+        let _ = std::fs::remove_dir_all(&p.dir);
+    }
+
+    /// Flips the switches one at a time, like a person does.
+    #[test]
+    fn each_extension_can_be_switched_on_alone() {
+        let p = Phone::new("alone");
+        let here: Vec<String> = p.ui["cards"].as_array().unwrap().iter().filter(|c| c["here"] == true && c["on"] == false).map(|c| c["id"].as_str().unwrap().to_string()).collect();
+        let _ = std::fs::remove_dir_all(&p.dir);
+        assert!(here.len() > 25, "{}", here.len());
+        for i in &here {
+            let mut p = Phone::new("alone");
+            // Nothing plays yet and no song is known, like in the first minute.
+            p.ask(json!({ "do": "enable", "id": i, "on": true, "playback": { "stopped": true, "loop_mode": "Off" }, "library": {} }));
+            assert_eq!((&p.card(i)["on"], &p.card(i)["error"]), (&json!(true), &Value::Null), "{i}");
+            for n in p.card(i)["needs"].as_array().unwrap().clone() {
+                assert_eq!(p.card(n.as_str().unwrap())["on"], true, "{i} needs {n}");
+            }
+            p.ask(json!({ "do": "enable", "id": i, "on": false }));
+            assert_eq!(p.card(i)["on"], false, "{i}");
+            let _ = std::fs::remove_dir_all(&p.dir);
+        }
+    }
+
+    /// A folder that an extension made is on its page without anything else having to happen.
+    #[test]
+    fn a_new_folder_shows_up_by_itself() {
+        let mut p = Phone::new("folder");
+        p.ask(json!({ "do": "enable", "id": id("playlists"), "on": true, "playback": song(), "library": songs() }));
+        let made = p.ask(json!({ "do": "action", "ext": id("playlists"), "id": "create_pl", "value": "Road trip" }));
+        assert_eq!((&made[0]["action"], &made[0]["name"]), (&json!("fs_create_folder"), &json!("Road trip")));
+        let mut more = songs();
+        more["folders"].as_array_mut().unwrap().push(json!({ "name": "Road trip", "path": "/storage/emulated/0/Music/Road trip", "track_count": 0 }));
+        p.ask(json!({ "do": "tick", "library": more }));
+        assert!(p.ui["tabs"].to_string().contains("Road trip (0)"), "{}", p.ui["tabs"]);
         let _ = std::fs::remove_dir_all(&p.dir);
     }
 
