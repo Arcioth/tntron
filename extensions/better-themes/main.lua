@@ -109,52 +109,7 @@ local function save_logo_state()
     tntron.storage.set("logo_pulse", st.logo_pulse)
 end
 
-local function render_settings()
-    local builtin_btns = {}
-    for _, t in ipairs(BUILTINS) do
-        if matches_filter(t.label) then
-            table.insert(builtin_btns, tntron.ui.button("use:" .. t.slug, t.label, {
-                icon = "palette",
-                active = (st.selected == t.slug),
-            }))
-        end
-    end
-
-    local dev_btns = {}
-    for _, t in ipairs(PALETTES) do
-        if matches_filter(t.label) then
-            table.insert(dev_btns, tntron.ui.button("use:" .. t.slug, t.label, {
-                icon = "palette",
-                active = (st.selected == t.slug),
-            }))
-        end
-    end
-
-    local widgets = {
-        tntron.ui.input("theme_filter", "Search Themes", st.filter, {
-            placeholder = "Filter e.g. Nord, Dracula, Cyberpunk...",
-            submit_action = "apply_filter",
-            submit_label = "Filter",
-        }),
-    }
-
-    if #builtin_btns > 0 then
-        table.insert(widgets, tntron.ui.text("Built-in Themes", true))
-        table.insert(widgets, tntron.ui.row(builtin_btns))
-    end
-    if #dev_btns > 0 then
-        table.insert(widgets, tntron.ui.text("Developer Palettes", true))
-        table.insert(widgets, tntron.ui.row(dev_btns))
-    end
-    if #builtin_btns == 0 and #dev_btns == 0 then
-        table.insert(widgets, tntron.ui.row({
-            tntron.ui.text("No themes match '" .. st.filter .. "'.", true),
-            tntron.ui.button("clear_filter", "Clear Filter", { icon = "close" }),
-        }))
-    elseif st.filter ~= "" then
-        table.insert(widgets, tntron.ui.button("clear_filter", "Clear Filter", { icon = "close" }))
-    end
-
+local function add_logo_settings(widgets)
     table.insert(widgets, tntron.ui.heading("Theme Brand Logo (tntron Mark)"))
     table.insert(widgets, tntron.ui.text(
         "Every theme includes the signature dissolving-play tntron logo. Customize its tint, frame, beat pulse, or replace it with your own .svg/.png/.jxl.",
@@ -207,10 +162,63 @@ local function render_settings()
         submit_action = "apply_logo_path",
         submit_label = "Use File",
     }))
+end
+
+local function render_settings()
+    local builtin_btns = {}
+    for _, t in ipairs(BUILTINS) do
+        if matches_filter(t.label) then
+            table.insert(builtin_btns, tntron.ui.button("use:" .. t.slug, t.label, {
+                icon = "palette",
+                active = (st.selected == t.slug),
+            }))
+        end
+    end
+
+    local dev_btns = {}
+    for _, t in ipairs(PALETTES) do
+        if matches_filter(t.label) then
+            table.insert(dev_btns, tntron.ui.button("use:" .. t.slug, t.label, {
+                icon = "palette",
+                active = (st.selected == t.slug),
+            }))
+        end
+    end
+
+    local widgets = {
+        tntron.ui.input("theme_filter", "Search Themes", st.filter, {
+            placeholder = "Filter e.g. Nord, Dracula, Cyberpunk...",
+            submit_action = "apply_filter",
+            submit_label = "Filter",
+        }),
+    }
+
+    if #builtin_btns > 0 then
+        table.insert(widgets, tntron.ui.text("Built-in Themes", true))
+        table.insert(widgets, tntron.ui.row(builtin_btns))
+    end
+    if #dev_btns > 0 then
+        table.insert(widgets, tntron.ui.text("Developer Palettes", true))
+        table.insert(widgets, tntron.ui.row(dev_btns))
+    end
+    if #builtin_btns == 0 and #dev_btns == 0 then
+        table.insert(widgets, tntron.ui.row({
+            tntron.ui.text("No themes match '" .. st.filter .. "'.", true),
+            tntron.ui.button("clear_filter", "Clear Filter", { icon = "close" }),
+        }))
+    elseif st.filter ~= "" then
+        table.insert(widgets, tntron.ui.button("clear_filter", "Clear Filter", { icon = "close" }))
+    end
+
+    -- The logo stands in the PC's side bar. The phone has none.
+    local phone = tntron.platform == "android"
+    if not phone then
+        add_logo_settings(widgets)
+    end
 
     tntron.ui.register_settings({
         id = "better-themes",
-        title = "Better Themes & Brand Logo",
+        title = phone and "Better Themes" or "Better Themes & Brand Logo",
         widgets = widgets,
     })
 end

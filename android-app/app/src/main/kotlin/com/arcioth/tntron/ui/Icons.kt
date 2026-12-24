@@ -69,6 +69,7 @@ private val LINE = mapOf(
     "info" to "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.1",
     "usb" to "M12 3v14M12 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.5 5.5L12 3l2.5 2.5M12 13l-4-2.5V8M12 15l4-2.5V10",
     "file" to "M6 3h8l4 4v14H6zM14 3v4h4",
+    "mark" to "M7 4h10v16l-5-4-5 4z",
     "dots" to "M5 12h.1M12 12h.1M19 12h.1",
     "speed" to "M4 17a9 9 0 1 1 16 0M12 14l4-5",
     "loop" to "M7 5H4v14h3M17 5h3v14h-3M9 9v6M15 9v6",
@@ -122,6 +123,7 @@ private val BITS = mapOf(
     "fx" to "#___##____##|___###__####|#____#_#####|__##__######|#___#_######|___##__#####|_#___#__####|##____#___##",
     "info" to "_##_|_##_|____|###_|_##_|_##_|_##_|_##_|####",
     "usb" to "___#___|__###__|___#___|_#_#___|_#_#_#_|_#_#_#_|__##_#_|___##__|___#___|__###__",
+    "mark" to "#########|#_______#|#_______#|#_______#|#_______#|#_______#|#_______#|#___#___#|#__###__#|#_##_##_#|###___###|##_____##",
     "file" to "######___|#____##__|#____###_|#______#_|#______#_|#______#_|#______#_|#______#_|########_",
     "dots" to "##__##__##|##__##__##",
     "speed" to "___#####___|_##_____##_|_#____#__#_|#____#____#|#___##____#|#___##____#|_#########_",
@@ -143,7 +145,7 @@ private val ALIAS = mapOf(
     "chart" to "stats", "activity" to "stats", "bar-chart" to "stats", "analytics" to "stats", "visualizer" to "stats", "equalizer" to "sliders", "settings" to "gear", "cog" to "gear", "tool" to "gear",
     "clock" to "timer", "sleep" to "moon", "heart" to "star", "favorite" to "star", "list" to "queue", "playlist" to "queue", "library" to "folder", "home" to "grid", "dashboard" to "grid", "layout" to "grid",
     "speaker" to "volume", "audio" to "volume", "spatial" to "swap", "bluetooth" to "bt", "android" to "phone", "bell" to "info", "notification" to "info", "text" to "lyrics", "facts" to "info", "bulb" to "info",
-    "sparkles" to "fx", "magic" to "fx", "wave" to "fx", "theme" to "palette", "brush" to "palette", "search" to "search", "trash" to "trash", "delete" to "trash", "sync" to "refresh", "rescan" to "refresh",
+    "sparkle" to "fx", "bookmark" to "mark", "flag" to "mark", "bars" to "stats", "layers" to "palette", "keyboard" to "key", "mute" to "volume", "magic" to "fx", "wave" to "fx", "theme" to "palette", "brush" to "palette", "search" to "search", "trash" to "trash", "delete" to "trash", "sync" to "refresh", "rescan" to "refresh",
     "video" to "youtube", "yt" to "youtube", "tv" to "cast", "gauge" to "speed", "fast" to "speed", "monitor" to "pc", "desktop" to "pc", "eye" to "search", "skip" to "next", "close" to "x",
 )
 

@@ -47,16 +47,16 @@ object Youtube {
 
     fun songs(answer: JSONObject): List<Song> {
         val out = LinkedHashMap<String, Song>()
-        fun words(o: JSONObject?): String = o?.optString("simpleText")?.ifEmpty { null } ?: o?.optJSONArray("runs")?.let { a -> (0 until a.length()).joinToString("") { a.getJSONObject(it).optString("text") } } ?: ""
+        fun words(o: JSONObject?): String = o?.str("simpleText")?.ifEmpty { null } ?: o?.optJSONArray("runs")?.let { a -> (0 until a.length()).joinToString("") { a.getJSONObject(it).str("text") } } ?: ""
         fun add(id: String, title: String, by: String, time: String) { if (id.length == 11 && title.isNotEmpty() && id !in out) out[id] = Song(page(id), title, by, durationMs = Feeds.duration(time), source = Source.YOUTUBE, art = art(id)) }
         walk(answer) { key, o ->
             when (key) {
-                "videoRenderer", "playlistVideoRenderer", "compactVideoRenderer" -> { add(o.optString("videoId"), words(o.optJSONObject("title")), words(o.optJSONObject("ownerText") ?: o.optJSONObject("shortBylineText") ?: o.optJSONObject("longBylineText")), words(o.optJSONObject("lengthText"))); true }
+                "videoRenderer", "playlistVideoRenderer", "compactVideoRenderer" -> { add(o.str("videoId"), words(o.optJSONObject("title")), words(o.optJSONObject("ownerText") ?: o.optJSONObject("shortBylineText") ?: o.optJSONObject("longBylineText")), words(o.optJSONObject("lengthText"))); true }
                 "lockupViewModel" -> {
                     val m = o.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel"); var time = ""
-                    walk(o.optJSONObject("contentImage") ?: JSONObject()) { k, b -> if (k == "thumbnailBadgeViewModel" && Regex("[\\d:]+").matches(b.optString("text"))) time = b.getString("text"); false }
-                    val by = m?.optJSONObject("metadata")?.optJSONObject("contentMetadataViewModel")?.optJSONArray("metadataRows")?.optJSONObject(0)?.optJSONArray("metadataParts")?.optJSONObject(0)?.optJSONObject("text")?.optString("content") ?: ""
-                    if (o.optString("contentType").endsWith("VIDEO")) add(o.optString("contentId"), m?.optJSONObject("title")?.optString("content") ?: "", by, time); true
+                    walk(o.optJSONObject("contentImage") ?: JSONObject()) { k, b -> if (k == "thumbnailBadgeViewModel" && Regex("[\\d:]+").matches(b.str("text"))) time = b.getString("text"); false }
+                    val by = m?.optJSONObject("metadata")?.optJSONObject("contentMetadataViewModel")?.optJSONArray("metadataRows")?.optJSONObject(0)?.optJSONArray("metadataParts")?.optJSONObject(0)?.optJSONObject("text")?.str("content") ?: ""
+                    if (o.str("contentType").endsWith("VIDEO")) add(o.str("contentId"), m?.optJSONObject("title")?.str("content") ?: "", by, time); true
                 }
                 else -> false
             }
@@ -79,7 +79,7 @@ object Youtube {
         for (app in APPS) {
             val d = player(app, id); val v = d.optJSONObject("videoDetails")
             if (v == null) { why = reason(d); continue }
-            return Song(page(id), v.optString("title"), v.optString("author").removeSuffix(" - Topic"), durationMs = v.optString("lengthSeconds").toLongOrNull()?.times(1000) ?: 0, source = Source.YOUTUBE, art = art(id))
+            return Song(page(id), v.str("title"), v.str("author").removeSuffix(" - Topic"), durationMs = v.str("lengthSeconds").toLongOrNull()?.times(1000) ?: 0, source = Source.YOUTUBE, art = art(id))
         }
         throw IOException(why)
     }
@@ -96,19 +96,19 @@ object Youtube {
         throw IOException(why)
     }
 
-    private fun reason(d: JSONObject): String = d.optJSONObject("playabilityStatus")?.let { if (it.optString("status") == "OK") "" else it.optString("reason") } ?: ""
+    private fun reason(d: JSONObject): String = d.optJSONObject("playabilityStatus")?.let { if (it.str("status") == "OK") "" else it.str("reason") } ?: ""
 
     fun pick(d: JSONObject, agent: String, keep: Boolean): Stream? {
-        if (d.optJSONObject("playabilityStatus")?.optString("status") != "OK") return null
+        if (d.optJSONObject("playabilityStatus")?.str("status") != "OK") return null
         val s = d.optJSONObject("streamingData") ?: return null
-        val until = System.currentTimeMillis() + (s.optString("expiresInSeconds").toLongOrNull() ?: 3600) * 1000 - 600_000
-        val hls = s.optString("hlsManifestUrl")
+        val until = System.currentTimeMillis() + (s.str("expiresInSeconds").toLongOrNull() ?: 3600) * 1000 - 600_000
+        val hls = s.str("hlsManifestUrl")
         if (d.optJSONObject("videoDetails")?.optBoolean("isLive") == true && hls.isNotEmpty()) return if (keep) null else Stream(hls, "application/x-mpegURL", 128, 0, agent, true, until)
         val a = s.optJSONArray("adaptiveFormats") ?: return null
-        val f = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("mimeType").startsWith(if (keep) "audio/mp4" else "audio/") && it.optString("url").isNotEmpty() }
+        val f = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.str("mimeType").startsWith(if (keep) "audio/mp4" else "audio/") && it.str("url").isNotEmpty() }
             // The original voice before a dubbed one, untouched loudness before a levelled one.
             .maxWithOrNull(compareBy({ it.optJSONObject("audioTrack")?.optBoolean("audioIsDefault", true) ?: true }, { !it.optBoolean("isDrc") }, { it.optInt("bitrate") })) ?: return null
-        return Stream(f.getString("url"), f.getString("mimeType"), f.optInt("bitrate") / 1000, f.optString("contentLength").toLongOrNull() ?: 0, agent, false, until)
+        return Stream(f.getString("url"), f.getString("mimeType"), f.optInt("bitrate") / 1000, f.str("contentLength").toLongOrNull() ?: 0, agent, false, until)
     }
 
     /** Some answers look fine and then refuse to play. */

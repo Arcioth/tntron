@@ -50,6 +50,6 @@ class History {
 
     companion object {
         fun json(s: Song): JSONObject = JSONObject().put("id", s.id).put("title", s.title).put("artist", s.artist).put("album", s.album).put("folder", s.folder).put("length", s.durationMs).put("source", s.source.name).put("art", s.art)
-        fun song(o: JSONObject) = Song(o.getString("id"), o.optString("title"), o.optString("artist"), o.optString("album"), o.optString("folder"), o.optLong("length"), Source.entries.firstOrNull { it.name == o.optString("source") } ?: Source.PHONE, o.optString("art"))
+        fun song(o: JSONObject) = Song(o.getString("id"), o.str("title"), o.str("artist"), o.str("album"), o.str("folder"), o.optLong("length"), Source.entries.firstOrNull { it.name == o.str("source") } ?: Source.PHONE, o.str("art"))
     }
 }

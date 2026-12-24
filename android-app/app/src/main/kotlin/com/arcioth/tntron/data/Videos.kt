@@ -31,8 +31,9 @@ class Videos(private val hub: Hub) {
         }
     }
 
-    fun save(s: Song) {
-        val st = hub.state; if (st.downloads.containsKey(s.id)) return
+    /** [done] hears what went wrong, or null. */
+    fun save(s: Song, done: (String?) -> Unit = {}) {
+        val st = hub.state; if (st.downloads.containsKey(s.id)) { done(if (st.downloads[s.id] == 100) null else "This one is being saved already"); return }
         st.downloads = st.downloads + (s.id to 0)
         hub.toast("Saving ${s.title}")
         hub.scope.launch {
@@ -43,8 +44,8 @@ class Videos(private val hub: Hub) {
                     hub.library.save(s) { out -> Youtube.save(s, cover, out) { p -> hub.scope.launch { if (st.downloads.containsKey(s.id)) st.downloads = st.downloads + (s.id to p.coerceAtMost(99)) } } }
                 } }
                 st.downloads = st.downloads + (s.id to 100); hub.store.set("saved:" + s.id, where)
-                hub.toast("Saved ${s.title} in Music/tntron")
-            } catch (e: Exception) { st.downloads = st.downloads - s.id; hub.toast(e.message ?: "Could not save ${s.title}") }
+                hub.toast("Saved ${s.title} in Music/tntron"); done(null)
+            } catch (e: Exception) { st.downloads = st.downloads - s.id; val why = e.message ?: "Could not save ${s.title}"; hub.toast(why); done(why) }
         }
     }
 

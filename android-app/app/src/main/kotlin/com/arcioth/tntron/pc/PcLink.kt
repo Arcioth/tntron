@@ -57,7 +57,7 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
 
     fun start() {
         val t = hub.store.secret("pc")
-        if (t.isNotEmpty()) runCatching { val o = JSONObject(t); known = Known(o.optString("name"), o.optString("id"), o.optString("host"), o.optInt("port", Lan.PORT), o.optString("token"), o.optString("mac")) }
+        if (t.isNotEmpty()) runCatching { val o = JSONObject(t); known = Known(o.str("name"), o.str("id"), o.str("host"), o.optInt("port", Lan.PORT), o.str("token"), o.str("mac")) }
         token = known?.token ?: ""; link.known = known != null; link.name = known?.name ?: ""
         lh.addListener(this)
         hub.places.pc = { path -> files?.let { "$it/song?" + Net.query("path" to path, "t" to token) } }
@@ -132,7 +132,7 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
             }
             // Paired over Bluetooth is linked enough: songs and covers may then come over Wi-Fi without a code.
             if (!tcp && "key" in can && token.isEmpty()) cmd("phone_key", "id" to id, "name" to me) { a ->
-                val t = a?.optString("token") ?: ""; val k = known
+                val t = a?.str("token") ?: ""; val k = known
                 if (t.isNotEmpty() && k != null) { save(k.copy(token = t)); outputs() }
             }
             if (tcp) reach(client.host, client.port)
@@ -258,25 +258,25 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
 
     override fun onStatus(s: JSONObject) {
         // A stream is known by the page it came from; the address the PC plays it from is only good there.
-        val t = clock; val path = s.optString("page").ifEmpty { s.optString("track_path") }
-        s.optJSONObject("trouble")?.let { o -> val n = o.optLong("id"); if (n != trouble) { trouble = n; if (t - since > 1500) hub.toast("${link.label}: ${o.optString("text")}") } }
-        val playing = s.optString("state") == "playing"
+        val t = clock; val path = s.str("page").ifEmpty { s.str("track_path") }
+        s.optJSONObject("trouble")?.let { o -> val n = o.optLong("id"); if (n != trouble) { trouble = n; if (t - since > 1500) hub.toast("${link.label}: ${o.str("text")}") } }
+        val playing = s.str("state") == "playing"
         val length = (s.optDouble("duration", 0.0) * 1000).roundToLong(); val at = (s.optDouble("position", 0.0) * 1000).roundToLong()
         var new = false
         if (path.isEmpty()) { if (pc.song != null) { pc.song = null; pc.lyrics = null } }
-        else if (path != pc.song?.id || s.optString("title") != pc.song?.title) {
+        else if (path != pc.song?.id || s.str("title") != pc.song?.title) {
             new = true
-            pc.song = Song(path, s.optString("title"), s.optString("artist").takeIf { it != "Unknown Artist" } ?: "", s.optString("album").takeIf { it != "Unknown Album" } ?: "", if (path.startsWith("/")) path.substringBeforeLast('/', "") else "", length, Source.PC, art = Youtube.id(path)?.let { Youtube.art(it) } ?: "")
+            pc.song = Song(path, s.str("title"), s.str("artist").takeIf { it != "Unknown Artist" } ?: "", s.str("album").takeIf { it != "Unknown Album" } ?: "", if (path.startsWith("/")) path.substringBeforeLast('/', "") else "", length, Source.PC, art = Youtube.id(path)?.let { Youtube.art(it) } ?: "")
             pc.lyrics = null; words = ""; held.remove("place")
         }
-        val sound = Sound(s.optString("dsp_preset", "Flat"), s.optDouble("bass_db", 0.0).roundToInt(), s.optDouble("mid_db", 0.0).roundToInt(), s.optDouble("treble_db", 0.0).roundToInt(), s.optBoolean("spatial_on"), s.optDouble("spatial_hz", .08).toFloat(), s.optDouble("speed", 1.0).toFloat(), s.optDouble("pitch_st", 0.0).toFloat(), s.optBoolean("link_pitch"))
+        val sound = Sound(s.str("dsp_preset", "Flat"), s.optDouble("bass_db", 0.0).roundToInt(), s.optDouble("mid_db", 0.0).roundToInt(), s.optDouble("treble_db", 0.0).roundToInt(), s.optBoolean("spatial_on"), s.optDouble("spatial_hz", .08).toFloat(), s.optDouble("speed", 1.0).toFloat(), s.optDouble("pitch_st", 0.0).toFloat(), s.optBoolean("link_pitch"))
         if (free("sound")) { sent = sound; if (pc.sound != sound) { val p = pc.position(t); pc.sound = sound; pc.atMs = p; pc.stamp = t } }
         pc.lengthMs = length
         val turned = free("playing") && playing != pc.playing
         if (free("place") && (new || turned || abs(pc.position(t) - at) > 450 || t - pc.stamp > 8000)) { pc.atMs = at; pc.stamp = t }
         if (turned) { pc.playing = playing; PlayerWidget.update(hub.app, hub) } else if (new) PlayerWidget.update(hub.app, hub)
         if (free("volume")) { pc.volume = s.optDouble("volume", 100.0).roundToInt(); pc.muted = s.optBoolean("muted") }
-        if (free("list")) { pc.shuffle = s.optBoolean("shuffle"); pc.repeat = when (s.optString("loop_mode")) { "All" -> Repeat.ALL; "Track" -> Repeat.ONE; else -> Repeat.OFF } }
+        if (free("list")) { pc.shuffle = s.optBoolean("shuffle"); pc.repeat = when (s.str("loop_mode")) { "All" -> Repeat.ALL; "Track" -> Repeat.ONE; else -> Repeat.OFF } }
         if (free("like")) pc.liked = s.optBoolean("is_favorite")
         val left = if (s.isNull("sleep_remaining_sec")) 0L else s.optLong("sleep_remaining_sec")
         val until = if (left > 0) t + left * 1000 else 0; if (abs(until - pc.sleepUntil) > 2500) pc.sleepUntil = until
@@ -287,7 +287,7 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
         s.optJSONObject("ui_style")?.let { u -> val key = u.toString(); if (key != style) { style = key; link.theme = theme(u) } }
     }
 
-    private fun theme(u: JSONObject): Theme? = Tnt.theme(u.put("slug", u.optString("theme_slug")).put("label", u.optString("theme_label")))
+    private fun theme(u: JSONObject): Theme? = Tnt.theme(u.put("slug", u.str("theme_slug")).put("label", u.str("theme_label")))
 
     /** What plays next on the PC: songs that were added come before the rest of its list. */
     private sealed class Line { class Listed(val index: Int) : Line(); class Added(val index: Int) : Line() }
@@ -298,7 +298,7 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
         val a = s.optJSONArray("playlist_items") ?: JSONArray(); val q = s.optJSONArray("queue_items") ?: JSONArray()
         val key = a.toString() + q; if (key == queueKey) return; queueKey = key
         val songs = ArrayList<Song>(); val l = ArrayList<Line>(); var at = -1
-        fun song(o: JSONObject, what: String) = Song("$what:${o.optInt("playlist_index")}", o.optString("title"), o.optString("artist").takeIf { it != "Unknown Artist" } ?: "", durationMs = if (o.isNull("duration")) 0 else (o.optDouble("duration") * 1000).roundToLong(), source = Source.PC)
+        fun song(o: JSONObject, what: String) = Song("$what:${o.optInt("playlist_index")}", o.str("title"), o.str("artist").takeIf { it != "Unknown Artist" } ?: "", durationMs = if (o.isNull("duration")) 0 else (o.optDouble("duration") * 1000).roundToLong(), source = Source.PC)
         fun added() { for (i in 0 until q.length()) q.optJSONObject(i)?.let { songs.add(song(it, "added")); l.add(Line.Added(it.optInt("playlist_index", i))) } }
         for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; songs.add(song(o, "listed")); l.add(Line.Listed(o.optInt("playlist_index", i))); if (o.optBoolean("is_current")) { at = songs.lastIndex; added() } }
         if (at < 0) added()
@@ -309,17 +309,17 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
     private fun lyrics(s: JSONObject) {
         val w = s.optJSONArray("lyrics_window"); val n = w?.length() ?: 0
         if ("lyrics" in can) {
-            val key = if (n == 0) "" else s.optString("track_path") + s.optString("lyrics_target_lang") + (s.optJSONArray("lyrics_window_translated")?.length() ?: 0)
+            val key = if (n == 0) "" else s.str("track_path") + s.str("lyrics_target_lang") + (s.optJSONArray("lyrics_window_translated")?.length() ?: 0)
             if (key == words) return; words = key
             if (key.isEmpty()) { pc.lyrics = null; return }
             cmd("get_lyrics") { r ->
                 val a = r?.optJSONArray("lyrics") ?: return@cmd; if (key != words) return@cmd
-                val all = (0 until a.length()).map { val o = a.getJSONObject(it); LyricLine((o.optDouble("time", 0.0) * 1000).roundToLong(), o.optString("text"), o.optString("translated")) }
+                val all = (0 until a.length()).map { val o = a.getJSONObject(it); LyricLine((o.optDouble("time", 0.0) * 1000).roundToLong(), o.str("text"), o.str("translated")) }
                 pc.window = emptyList(); pc.lyrics = if (all.isEmpty()) null else Lyrics(all, all.any { it.ms > 0 }, "")
             }
             return
         }
-        val list = (0 until n).map { w!!.optString(it) }
+        val list = (0 until n).map { w!!.str(it) }
         pc.windowAt = list.indexOfFirst { it.startsWith("> ") }
         val plain = list.map { it.removePrefix("> ").trim() }; if (plain != pc.window) pc.window = plain
     }
@@ -349,10 +349,10 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
 
     // ------------------------------------------------------------ the PC's music
 
-    private fun songs(a: JSONArray?): List<Song> = if (a == null) emptyList() else (0 until a.length()).map { i -> val o = a.getJSONObject(i); val p = o.optString("path")
-        Song(p, o.optString("title"), o.optString("artist").takeIf { it != "Unknown Artist" } ?: "", o.optString("album").takeIf { it != "Unknown Album" } ?: "", p.substringBeforeLast('/', ""), if (o.isNull("duration")) 0 else (o.optDouble("duration") * 1000).roundToLong(), Source.PC) }
+    private fun songs(a: JSONArray?): List<Song> = if (a == null) emptyList() else (0 until a.length()).map { i -> val o = a.getJSONObject(i); val p = o.str("path")
+        Song(p, o.str("title"), o.str("artist").takeIf { it != "Unknown Artist" } ?: "", o.str("album").takeIf { it != "Unknown Album" } ?: "", p.substringBeforeLast('/', ""), if (o.isNull("duration")) 0 else (o.optDouble("duration") * 1000).roundToLong(), Source.PC) }
 
-    private fun hearts(a: JSONArray?) { if (a != null) link.liked = link.liked + (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("is_favorite") }.map { it.optString("path") } }
+    private fun hearts(a: JSONArray?) { if (a != null) link.liked = link.liked + (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("is_favorite") }.map { it.str("path") } }
 
     /** Titles the PC was still reading: the same question is asked again until they are there. */
     private fun late(l: JSONObject, tries: Int, again: () -> Unit) { if (l.optBoolean("pending") && tries < 12) main.postDelayed({ if (link.connected) again() }, 600L + tries * 300) }
@@ -360,9 +360,9 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
     private fun folders() {
         cmd("get_library", "limit" to 1) { r ->
             val l = r?.optJSONObject("library") ?: return@cmd; val a = l.optJSONArray("folders") ?: return@cmd
-            val all = (0 until a.length()).map { val o = a.getJSONObject(it); Folder(o.optString("path"), o.optString("name"), count = o.optInt("track_count"), source = Source.PC) }.filter { it.count > 0 }
+            val all = (0 until a.length()).map { val o = a.getJSONObject(it); Folder(o.str("path"), o.str("name"), count = o.optInt("track_count"), source = Source.PC) }.filter { it.count > 0 }
             // Songs that lie in the music folder itself have no folder of their own.
-            val loose = l.optString("root").takeIf { l.optInt("loose") > 0 }?.let { listOf(Folder(it, it.substringAfterLast('/'), count = l.optInt("loose"), source = Source.PC)) } ?: emptyList()
+            val loose = l.str("root").takeIf { l.optInt("loose") > 0 }?.let { listOf(Folder(it, it.substringAfterLast('/'), count = l.optInt("loose"), source = Source.PC)) } ?: emptyList()
             link.folders = link.folders.filter { it.id == LIKED } + all + loose
         }
         if ("favorites" in can) favourites(0)
@@ -413,10 +413,10 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
     private fun outputs() {
         cmd("get_android_status") { r ->
             val a = r?.optJSONObject("android") ?: return@cmd
-            val o = a.optJSONArray("sinks"); link.outputs = if (o == null) emptyList() else (0 until o.length()).map { val x = o.getJSONObject(it); Link.Output(x.optString("name"), x.optString("description").ifEmpty { x.optString("name") }, x.optBoolean("is_default")) }
+            val o = a.optJSONArray("sinks"); link.outputs = if (o == null) emptyList() else (0 until o.length()).map { val x = o.getJSONObject(it); Link.Output(x.str("name"), x.str("description").ifEmpty { x.str("name") }, x.optBoolean("is_default")) }
             // Linked over Bluetooth, but maybe in the same Wi-Fi as well: then files can come that way.
             if (client.mode == TntronRemoteClient.Mode.BLUETOOTH && "files" in can && token.isNotEmpty()) {
-                val ips = a.optJSONArray("lan_ips")?.let { l -> (0 until l.length()).map { l.optString(it) } } ?: emptyList(); val port = a.optInt("lan_port", Lan.PORT)
+                val ips = a.optJSONArray("lan_ips")?.let { l -> (0 until l.length()).map { l.str(it) } } ?: emptyList(); val port = a.optInt("lan_port", Lan.PORT)
                 hub.scope.launch { withContext(Dispatchers.IO) { ips.firstOrNull { it.isNotEmpty() && Lan.ask(it, port, 1200) != null } }?.let { reach(it, port) } }
             }
         }
@@ -468,7 +468,7 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
     /** The PC plays videos itself when its YouTube extension is there. */
     fun playYoutube(s: Song, ms: Long = 0): Boolean {
         if ("youtube" !in can || !link.connected) return false
-        moved(); cmd("play_youtube", "url" to s.id, "title" to s.title, "artist" to s.artist, "position" to ms / 1000.0) { r -> if (r?.optBoolean("ok") != true) hub.toast(r?.optString("error")?.ifEmpty { null } ?: "The PC could not play this video") }
+        moved(); cmd("play_youtube", "url" to s.id, "title" to s.title, "artist" to s.artist, "position" to ms / 1000.0) { r -> if (r?.optBoolean("ok") != true) hub.toast(r?.str("error")?.ifEmpty { null } ?: "The PC could not play this video") }
         return true
     }
 

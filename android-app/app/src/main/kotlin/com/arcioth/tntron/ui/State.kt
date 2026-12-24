@@ -111,7 +111,10 @@ class AppState {
     var device by mutableStateOf(Device.PHONE)
     val now: Now get() = if (device == Device.PC) pc else phone
 
+    /** A large screen, whichever way it is held. */
     var tablet by mutableStateOf(false)
+    /** There is room for the tablet side of a design. */
+    var wide by mutableStateOf(false)
     var folders by mutableStateOf<List<Folder>>(emptyList())
     var songs by mutableStateOf<List<Song>>(emptyList())
     var liked by mutableStateOf<Set<String>>(emptySet())
@@ -143,7 +146,7 @@ class AppState {
     /** Which entry the wheels and dials point at, by page. */
     val at = mutableStateMapOf<String, Int>()
 
-    val layout: Layout? get() = design?.let { if (tablet) it.tablet else it.phone }
+    val layout: Layout? get() = design?.let { if (wide) it.tablet else it.phone }
     val page: String get() = pages.lastOrNull() ?: layout?.home ?: "now"
     /** The music of the device that is being controlled. */
     val library: List<Folder> get() = if (device == Device.PC) link.folders else folders
@@ -187,9 +190,16 @@ class AppState {
     var version by mutableStateOf("")
 }
 
-data class ExtCard(val id: String, val name: String, val about: String, val version: String, val author: String, val on: Boolean, val needs: List<String>, val error: String, val pcOnly: Boolean)
+data class ExtCard(val id: String, val name: String, val about: String, val version: String, val author: String, val on: Boolean, val needs: List<String>, val error: String, val pcOnly: Boolean,
+    /** Came from a file, so it can be taken out again. */
+    val own: Boolean = false,
+    /** Only brings designs or colours. */
+    val looks: Boolean = false,
+    /** What it is allowed to do, in the PC's words. */
+    val can: List<String> = emptyList(),
+)
 class ExtPanel(val ext: String, val id: String, val title: String, val icon: String, val widgets: List<Block>)
-data class ExtBadge(val ext: String, val text: String, val icon: String, val action: String)
+data class ExtBadge(val ext: String, val text: String, val icon: String, val action: String, val accent: Boolean = false)
 data class MusicFolder(val id: String, val name: String, val count: Int, val on: Boolean)
 
 data class Episode(val id: String, val title: String, val url: String, val date: String, val durationMs: Long, val about: String = "", val playedMs: Long = 0, val done: Boolean = false, val saved: Boolean = false, val at: Long = 0)
@@ -265,6 +275,7 @@ interface Actions {
 
     fun extension(id: String, on: Boolean) {}
     fun extAction(ext: String, action: String, value: Any?) {}
+    fun removeExtension(id: String) {}
     fun youtubeSearch(query: String) {}
     fun youtubeDownload(song: Song) {}
     fun podcastSearch(query: String) {}

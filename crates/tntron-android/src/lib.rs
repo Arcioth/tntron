@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use tntron_core::bundled_extensions::{seed_phone_into, BUNDLED_EXTENSIONS, PHONE_DESIGNS};
 use tntron_core::extensions::ExtensionHost;
 use tntron_core::{ExtHostCommand, ExtLibraryCtx, ExtPlaybackCtx, ExtensionManifest};
@@ -61,7 +61,8 @@ pub struct Engine {
     unsaved: Option<Instant>,
     playback: ExtPlaybackCtx,
     library: Arc<ExtLibraryCtx>,
-    shown: Value,
+    /// What the app was last told about each part of the screen.
+    shown: Map<String, Value>,
 }
 
 fn read<T: for<'a> Deserialize<'a> + Default>(file: &Path) -> T {
@@ -74,6 +75,11 @@ fn write<T: Serialize>(file: &Path, what: &T) {
     if serde_json::to_vec(what).is_ok_and(|t| std::fs::write(&new, t).is_ok()) {
         let _ = std::fs::rename(&new, file);
     }
+}
+
+/// Without any other permission an extension can only bring looks and colours.
+fn only_looks(permissions: &[String]) -> bool {
+    permissions.iter().all(|p| p == "designs:register" || p == "themes:register")
 }
 
 fn is_bundled(slug: &str) -> bool {
@@ -94,7 +100,7 @@ impl Engine {
             unsaved: None,
             playback: ExtPlaybackCtx::default(),
             library: Arc::default(),
-            shown: Value::Null,
+            shown: Map::new(),
         }
     }
 
@@ -102,7 +108,7 @@ impl Engine {
         self.dir.join("extensions")
     }
 
-    /// Answers a question in JSON. `ui` is only there when something on the screen is different now.
+    /// Answers a question in JSON. `ui` only holds what is different on the screen now.
     pub fn call(&mut self, question: &[u8]) -> Vec<u8> {
         let ask: Ask = match serde_json::from_slice(question) {
             Ok(a) => a,
@@ -126,10 +132,15 @@ impl Engine {
         if let Some(e) = error {
             out["error"] = e.into();
         }
-        let ui = self.ui();
-        if ui != self.shown {
-            out["ui"] = ui.clone();
-            self.shown = ui;
+        let mut new = Map::new();
+        for (part, v) in self.ui() {
+            if self.shown.get(&part) != Some(&v) {
+                self.shown.insert(part.clone(), v.clone());
+                new.insert(part, v);
+            }
+        }
+        if !new.is_empty() {
+            out["ui"] = new.into();
         }
         self.save(false);
         out.to_string().into_bytes()
@@ -219,8 +230,7 @@ impl Engine {
         }
         let dir = self.extensions().join(slug);
         std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join("manifest.json"), manifest)).and_then(|()| std::fs::write(dir.join(&m.main), lua)).map_err(|e| format!("There is no room for it: {e}"))?;
-        let harmless = m.permissions.iter().all(|p| p == "designs:register" || p == "themes:register");
-        Ok(self.start(harmless.then_some(m.id.as_str())))
+        Ok(self.start(only_looks(&m.permissions).then_some(m.id.as_str())))
     }
 
     /// The folder an extension lives in.
@@ -266,17 +276,18 @@ impl Engine {
         }
     }
 
-    fn ui(&self) -> Value {
+    fn ui(&self) -> Map<String, Value> {
         let h = &self.host;
         let cards: Vec<Value> = h.cards().into_iter().map(|c| {
             json!({
                 "id": c.id, "name": c.name, "about": c.description, "version": c.version, "author": c.author,
                 "on": c.enabled || self.choice.on.contains(&c.id), "needs": c.requires, "error": c.error, "here": Self::here(&c.platforms),
-                "own": !BUNDLED_IDS.with(|b| b.contains(&c.id)),
+                "own": !BUNDLED_IDS.with(|b| b.contains(&c.id)), "looks": only_looks(&c.permissions), "can": c.permissions,
             })
         }).collect();
         let badges: Vec<_> = h.topbar_slots.iter().chain(&h.player_widgets).collect();
-        json!({ "cards": cards, "tabs": h.sidebar_tabs, "panels": h.settings_panels, "badges": badges, "themes": h.themes, "designs": h.designs })
+        [("cards", json!(cards)), ("tabs", json!(h.sidebar_tabs)), ("panels", json!(h.settings_panels)), ("badges", json!(badges)), ("themes", json!(h.themes)), ("designs", json!(h.designs))]
+            .into_iter().map(|(k, v)| (k.to_string(), v)).collect()
     }
 }
 
@@ -306,7 +317,7 @@ mod tests {
         fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("tntron_engine_{name}_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
-            let mut p = Self { engine: Engine::open(&dir), dir, ui: Value::Null };
+            let mut p = Self { engine: Engine::open(&dir), dir, ui: json!({}) };
             p.ask(json!({ "do": "start" }));
             p
         }
@@ -315,8 +326,10 @@ mod tests {
         fn ask(&mut self, q: Value) -> Vec<Value> {
             let mut a: Value = serde_json::from_slice(&self.engine.call(q.to_string().as_bytes())).unwrap();
             assert!(a.get("error").is_none(), "{q}: {a}");
-            if let Some(ui) = a.get_mut("ui") {
-                self.ui = ui.take();
+            if let Some(Value::Object(new)) = a.get_mut("ui").map(Value::take) {
+                for (part, v) in new {
+                    self.ui[part.as_str()] = v;
+                }
             }
             a["commands"].as_array().unwrap().clone()
         }
@@ -329,7 +342,7 @@ mod tests {
         fn again(self) -> Self {
             let dir = self.dir.clone();
             drop(self);
-            let mut p = Self { engine: Engine::open(&dir), dir, ui: Value::Null };
+            let mut p = Self { engine: Engine::open(&dir), dir, ui: json!({}) };
             p.ask(json!({ "do": "start" }));
             p
         }
@@ -372,6 +385,9 @@ mod tests {
         // What only runs on the PC cannot be switched on here.
         p.ask(json!({ "do": "enable", "id": "tntron.android-link", "on": true }));
         assert_eq!(p.card("tntron.android-link")["on"], false);
+        // Only the part of the screen that is different comes back.
+        let a: Value = serde_json::from_slice(&p.engine.call(json!({ "do": "action", "ext": id("sleep-timer"), "id": "add:5", "playback": song() }).to_string().as_bytes())).unwrap();
+        assert!(a["ui"].get("panels").is_some() && a["ui"].get("designs").is_none() && a["ui"].get("themes").is_none(), "{a}");
         let p = p.again();
         assert_eq!(p.card(&id("sleep-timer"))["on"], true);
         assert_eq!(p.list("designs", "slug"), ["android", "disc", "panels", "pixel"], "a design that was switched off stays off");

@@ -141,7 +141,7 @@ fun Keys(columns: Int, count: Int, modifier: Modifier = Modifier, key: @Composab
 @Composable
 fun Line(
     title: String, note: String = "", modifier: Modifier = Modifier, icon: String = "", cover: Cover? = null, picture: Boolean = false, value: String = "", on: Boolean = false, height: Float = 0f,
-    first: Boolean = true, last: Boolean = true, hold: (() -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
+    first: Boolean = true, last: Boolean = true, lines: Int = 1, hold: (() -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val s = skin; val i = ink
     val h = if (height > 0) height else if (picture || cover != null) s.song else s.row
@@ -182,7 +182,7 @@ fun Line(
         val wide = value.isNotEmpty() && s.family == "pixel" && note.isEmpty()
         Column(Modifier.weight(1f).padding(vertical = 7.dp), Arrangement.spacedBy(if (s.family == "pixel") 3.dp else 0.dp)) {
             val size = if (picture && s.family == "pixel") 25f else if (picture && s.family == "disc") 31f else s.rowTitle
-            Say(title, size, Modifier, if (fade) main.copy(alpha = .8f) else main, weight = if (s.family == "pixel" || s.family == "disc") s.heavy else FontWeight.SemiBold)
+            Say(title, size, Modifier, if (fade) main.copy(alpha = .8f) else main, lines, weight = if (s.family == "pixel" || s.family == "disc") s.heavy else FontWeight.SemiBold)
             if (note.isNotEmpty()) Read(note, if (picture && s.family == "disc") 21f else s.rowSub, Modifier, sub, lines = if (picture) 1 else 2, lh = if (s.family == "disc") 1.05f else 1.25f)
         }
         if (value.isNotEmpty()) {

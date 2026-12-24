@@ -33,7 +33,9 @@ class Library(private val c: Context, private val changed: () -> Unit) {
 
     init { c.contentResolver.registerContentObserver(store, true, object : ContentObserver(main) { override fun onChange(self: Boolean) { main.removeCallbacks(later); main.postDelayed(later, 1500) } }) }
 
-    val permission: String get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    private val permission: String get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    /** Old Android versions only let an app save songs after asking for that as well; it is one question for both. */
+    val permissions: Array<String> get() = if (Build.VERSION.SDK_INT < 29) arrayOf(permission, Manifest.permission.WRITE_EXTERNAL_STORAGE) else arrayOf(permission)
     fun allowed() = c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     /** Reads the whole index. Blocks. */
@@ -85,6 +87,28 @@ class Library(private val c: Context, private val changed: () -> Unit) {
     }
 
     // ------------------------------------------------------------ saving
+
+    @Suppress("DEPRECATION") val home: String get() = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC).path
+
+    /** Puts a copy of a song into another folder of the phone. Blocks. */
+    fun copy(s: Song, path: String, dir: String) {
+        val name = path.substringAfterLast('/'); val to = File(dir, name)
+        if (to.exists()) throw IOException("${s.title} is already in ${dir.substringAfterLast('/')}")
+        val r = c.contentResolver
+        if (Build.VERSION.SDK_INT < 29) {
+            to.parentFile?.mkdirs()
+            try { File(path).copyTo(to) } catch (e: IOException) { to.delete(); throw IOException("The song could not be copied") }
+            MediaScannerConnection.scanFile(c, arrayOf(to.path), null, null); return
+        }
+        val home = Environment.getExternalStorageDirectory().path + "/"; val card = dir.removePrefix("/storage/")
+        val v = ContentValues().apply { put(MediaStore.Audio.Media.DISPLAY_NAME, name); put(MediaStore.Audio.Media.RELATIVE_PATH, if (dir.startsWith(home)) dir.removePrefix(home) else card.substringAfter('/', "")); put(MediaStore.Audio.Media.IS_PENDING, 1); r.getType(Uri.parse(s.id))?.let { put(MediaStore.Audio.Media.MIME_TYPE, it) } }
+        val u = try { r.insert(MediaStore.Audio.Media.getContentUri(if (dir.startsWith(home)) MediaStore.VOLUME_EXTERNAL_PRIMARY else card.substringBefore('/').lowercase()), v) } catch (e: IllegalArgumentException) { throw IOException("Android only lets tntron put songs into the Music folder") } ?: throw IOException("The phone does not accept the file")
+        try {
+            val i = r.openInputStream(Uri.parse(s.id)); val o = r.openOutputStream(u); if (i == null || o == null) throw IOException("The song cannot be read")
+            i.use { o.use { i.copyTo(o) } }
+            r.update(u, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) { runCatching { r.delete(u, null, null) }; throw IOException(e.message ?: "The song could not be copied") }
+    }
 
     /** Puts a new song into Music/tntron; [write] fills the file. Returns its content address. */
     fun save(song: Song, write: (OutputStream) -> Unit): String {

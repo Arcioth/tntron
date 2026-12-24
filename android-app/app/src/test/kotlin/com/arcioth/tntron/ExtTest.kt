@@ -1,0 +1,76 @@
+package com.arcioth.tntron
+
+import com.arcioth.tntron.core.*
+import com.arcioth.tntron.ui.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+/** What the Lua engine says and what becomes of it. */
+class ExtTest {
+    @Test fun aPageOfAnExtensionIsRead() {
+        val s = ExtScreen(JSONObject("""{
+            "cards": [{"id":"a.one","name":"One","about":"First","version":"1.0","author":"Ada","on":true,"needs":["a.two"],"error":null,"here":true,"own":true,"looks":false,"can":["library:read"]},
+                      {"id":"a.two","name":"Two","about":"","version":"2","author":"","on":false,"needs":[],"error":"It broke","here":false}],
+            "tabs": [{"ext_id":"a.one","id":"t","label":"Tab","icon":null,"widgets":[{"type":"heading","text":"Hello"},{"type":"row","children":[{"type":"button","id":"go","label":"Go","icon":null,"accent":true}]}]}],
+            "badges": [{"ext_id":"a.one","text":"118 BPM","icon":"wave","action_id":null,"accent":true}]
+        }"""))
+        val (one, two) = s.cards!!
+        assertEquals("One", one.name); assertTrue(one.on); assertEquals(listOf("a.two"), one.needs); assertEquals("", one.error); assertFalse(one.pcOnly); assertTrue(one.own); assertEquals(listOf("library:read"), one.can)
+        assertEquals("It broke", two.error); assertTrue("it says where it runs", two.pcOnly); assertFalse(two.own)
+        val t = s.tabs!!.single(); assertEquals("", t.icon); assertEquals("Hello", t.widgets[0].s("text"))
+        val go = t.widgets[1].children.single(); assertEquals("Go", go.s("label")); assertEquals("no icon is no icon", "", go.s("icon")); assertTrue(go.b("accent"))
+        assertEquals(ExtBadge("a.one", "118 BPM", "wave", "", true), s.badges!!.single())
+        // What did not change is not there, which is something else than being empty.
+        assertNull(s.settings); assertNull(s.themes); assertNull(s.designs)
+        assertEquals(emptyList<ExtPanel>(), ExtScreen(JSONObject("""{"tabs":[]}""")).tabs)
+    }
+
+    @Test fun whatAnExtensionMayDoIsSaidInWords() {
+        assertEquals("", abilities(emptyList())); assertEquals("a page of its own is nothing special", "", abilities(listOf("ui:sidebar", "storage")))
+        assertEquals("It can use the internet.", abilities(listOf("network")))
+        assertEquals("It can control the player, see what plays and use the internet.", abilities(listOf("network", "playback:read", "playback:control")))
+    }
+
+    // ------------------------------------------------------------ keys side by side
+
+    private fun lines(l: List<IntRange>) = l.map { it.first to it.last }
+
+    @Test fun keysThatDoNotFitGoIntoTheNextLine() {
+        assertEquals(emptyList<IntRange>(), wrap(IntArray(0), 3, 100)); assertEquals(listOf(0 to 0), lines(wrap(intArrayOf(500), 3, 100)))
+        assertEquals("exactly as wide as the line", listOf(0 to 2), lines(wrap(intArrayOf(30, 30, 34), 3, 100)))
+        assertEquals("one dot too wide", listOf(0 to 1, 2 to 2), lines(wrap(intArrayOf(30, 30, 35), 3, 100)))
+    }
+
+    @Test fun noLineIsMuchShorterThanTheOthers() {
+        // Six fit into the first line, which would leave one key alone in the second.
+        val seven = IntArray(7) { 50 }
+        assertEquals(listOf(0 to 5, 6 to 6), lines(wrap(seven, 3, 330))); assertEquals(listOf(0 to 3, 4 to 6), lines(balanced(seven, 3, 330)))
+        assertEquals("what fits stays in one line", listOf(0 to 6), lines(balanced(seven, 3, 400)))
+        // Any mix: the same number of lines, every key once and in order, nothing over the edge.
+        val r = java.util.Random(4)
+        repeat(300) {
+            val w = IntArray(1 + r.nextInt(14)) { 20 + r.nextInt(180) }; val a = wrap(w, 3, 360); val b = balanced(w, 3, 360)
+            assertEquals(a.size, b.size); assertEquals(w.indices.toList(), b.flatten())
+            for (l in b) assertTrue(l.sumOf { w[it] } + 3 * (l.last - l.first) <= 360)
+        }
+    }
+
+    // ------------------------------------------------------------ small things
+
+    @Test fun nothingIsNotTheWordNull() {
+        val o = JSONObject().put("a", JSONObject.NULL).put("b", "x").put("n", 5)
+        assertEquals("", o.str("a")); assertEquals("-", o.str("a", "-")); assertEquals("x", o.str("b")); assertEquals("", o.str("c")); assertEquals("5", o.str("n"))
+        assertEquals("", JSONArray().put(JSONObject.NULL).str(0)); assertEquals("", JSONArray().str(3)); assertEquals("y", JSONArray().put("y").str(0))
+        assertEquals("", Block("text", o).s("a")); assertEquals("bars", Block("visualizer", o).s("a", "bars"))
+    }
+
+    @Test fun plainWordsAreSpreadOverTheSong() {
+        val plain = Lyrics(listOf(LyricLine(0, "one"), LyricLine(0, " "), LyricLine(0, "two"), LyricLine(0, "three")), false, "x")
+        val t = Words.timed(plain, 20.0); assertTrue(t.synced); assertEquals(listOf("one", "two", "three"), t.lines.map { it.text })
+        assertEquals("88 percent of the song, but no more than six seconds a line", listOf(0L, 5866L, 11733L), t.lines.map { it.ms })
+        assertEquals(listOf(0L, 6000L, 12000L), Words.timed(plain, 200.0).lines.map { it.ms }); assertEquals(3000L, Words.timed(plain, 0.0).lines[1].ms)
+        val synced = Lyrics(listOf(LyricLine(500, "a")), true, "y"); assertSame(synced, Words.timed(synced, 100.0))
+    }
+}

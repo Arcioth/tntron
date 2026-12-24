@@ -1,6 +1,8 @@
 -- Better Visualizer (Openify 9 animated audio-reactive vector scenes)
 
 local st = { scene = "flame", player_bar = true }
+-- A phone has no player bar to draw in and no folder of GIFs.
+local phone = tntron.platform == "android"
 
 local SCENES = {
     { id = "flame",     label = "Flame" },
@@ -45,7 +47,9 @@ local function render(pb)
 
     local btns = {}
     for _, sc in ipairs(SCENES) do
-        table.insert(btns, tntron.ui.button("sc:" .. sc.id, sc.label, { active = st.scene == sc.id }))
+        if not (phone and sc.id == "gif") then
+            table.insert(btns, tntron.ui.button("sc:" .. sc.id, sc.label, { active = st.scene == sc.id }))
+        end
     end
 
     local subtitle = pb and pb.title ~= "" and (pb.title .. " · " .. (pb.artist or "")) or "Play any track to drive the FFT-reactive canvas."
@@ -53,18 +57,16 @@ local function render(pb)
         subtitle = "Random GIF Shower (/home/arcioth/Pictures/gifs) — switches on each low-frequency bass hit"
     end
 
-    tntron.ui.register_sidebar({
-        id = "better-viz",
-        label = "Visualizer+",
-        icon = "wave",
-        widgets = {
-            tntron.ui.heading("Stage Scene: " .. st.scene:upper()),
-            tntron.ui.text(subtitle, true),
-            tntron.ui.visualizer(st.scene, { playing = playing, volume = vol, speed = spd }),
-            tntron.ui.row(btns),
-            tntron.ui.toggle("mini_toggle", "Show real-time canvas visualizer in player bar", st.player_bar),
-        },
-    })
+    local widgets = {
+        tntron.ui.heading("Stage Scene: " .. st.scene:upper()),
+        tntron.ui.text(subtitle, true),
+        tntron.ui.visualizer(st.scene, { playing = playing, volume = vol, speed = spd }),
+        tntron.ui.row(btns),
+    }
+    if not phone then
+        table.insert(widgets, tntron.ui.toggle("mini_toggle", "Show real-time canvas visualizer in player bar", st.player_bar))
+    end
+    tntron.ui.register_sidebar({ id = "better-viz", label = "Visualizer+", icon = "wave", widgets = widgets })
 end
 
 function on_load(_ctx)
@@ -93,7 +95,7 @@ function on_action(_ctx, action_id, val)
             bars = "wave",
             wave = "circle",
             circle = "particles",
-            particles = "gif",
+            particles = phone and "flame" or "gif",
             gif = "flame",
         }
         st.scene = order[st.scene] or "flame"

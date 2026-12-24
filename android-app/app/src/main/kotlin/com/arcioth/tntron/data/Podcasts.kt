@@ -1,5 +1,6 @@
 package com.arcioth.tntron.data
 
+import com.arcioth.tntron.core.str
 import com.arcioth.tntron.Hub
 import com.arcioth.tntron.core.Feeds
 import com.arcioth.tntron.core.Net
@@ -33,7 +34,7 @@ class Podcasts(private val hub: Hub) {
         runCatching {
             val o = JSONObject(hub.store.read("podcasts.json") ?: return)
             val a = o.getJSONArray("shows")
-            for (i in 0 until a.length()) { val s = a.getJSONObject(i); val e = s.getJSONArray("items"); shows[s.getString("feed")] = Show(s.getString("feed"), s.getString("title"), s.optString("by"), s.optString("art"), (0 until e.length()).map { val x = e.getJSONObject(it); Feeds.Item(x.getString("id"), x.getString("title"), x.getString("url"), x.optLong("date"), x.optLong("length"), x.optString("about")) }, true, s.optLong("read")) }
+            for (i in 0 until a.length()) { val s = a.getJSONObject(i); val e = s.getJSONArray("items"); shows[s.getString("feed")] = Show(s.getString("feed"), s.getString("title"), s.str("by"), s.str("art"), (0 until e.length()).map { val x = e.getJSONObject(it); Feeds.Item(x.getString("id"), x.getString("title"), x.getString("url"), x.optLong("date"), x.optLong("length"), x.str("about")) }, true, s.optLong("read")) }
             val p = o.getJSONObject("places"); for (k in p.keys()) { val x = p.getJSONObject(k); places[k] = Place(x.optLong("ms"), x.optBoolean("done")) }
             val f = o.optJSONObject("files"); if (f != null) for (k in f.keys()) if (File(f.getString(k)).exists()) hub.places.saved[k] = f.getString(k)
         }

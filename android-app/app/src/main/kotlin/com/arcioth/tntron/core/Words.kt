@@ -9,19 +9,27 @@ import kotlin.math.abs
 object Words {
     /**
      * Asks one place after the other until one has lyrics in time with the music. Plain text is only the
-     * answer when nobody has more.
+     * answer when nobody has more. [only] names one place to ask, with the name the PC has for it.
      */
-    fun find(title: String, artist: String, lengthMs: Long): Lyrics? {
+    fun find(title: String, artist: String, lengthMs: Long, only: String = "auto"): Lyrics? {
         if (title.isBlank()) return null
         val who = if (artist == "Unknown Artist") "" else artist.trim(); val sec = lengthMs / 1000.0
         val (t, a) = clean(title, who)
         var plain: Lyrics? = null
-        for (ask in listOf({ lrclib(title.trim(), who, sec) }, { lrclibSearch(t, a, sec) }, { netease(t, a, sec) }, { kugou(t, a, lengthMs) }, { ovh(t, a) })) {
+        val all = listOf("lrclib" to { lrclib(title.trim(), who, sec) }, "lrclib_search" to { lrclibSearch(t, a, sec) }, "netease" to { netease(t, a, sec) }, "kugou" to { kugou(t, a, lengthMs) }, "lyrics_ovh" to { ovh(t, a) })
+        for ((_, ask) in all.filter { it.first == only }.ifEmpty { all }) {
             val l = try { ask() } catch (e: InterruptedException) { throw e } catch (e: java.io.InterruptedIOException) { null } catch (e: Exception) { null } ?: continue
             if (l.synced) return l
             if (plain == null) plain = l
         }
         return plain
+    }
+
+    /** Plain words with the times the PC gives them: spread over the song. */
+    fun timed(l: Lyrics, sec: Double): Lyrics {
+        if (l.synced) return l
+        val rows = l.lines.filter { it.text.isNotBlank() }; val step = if (sec > 8) (sec * .88 / rows.size.coerceAtLeast(1)).coerceIn(2.2, 6.0) else 3.0
+        return Lyrics(rows.mapIndexed { i, x -> x.copy(ms = (i * step * 1000).toLong()) }, true, l.from)
     }
 
     private fun lrclib(title: String, artist: String, sec: Double): Lyrics? {
@@ -30,7 +38,7 @@ object Words {
     }
 
     private fun lrclibEntry(o: JSONObject): Lyrics? {
-        fun s(k: String) = if (o.isNull(k)) "" else o.optString(k)
+        fun s(k: String) = o.str(k)
         return Lrc.parse(s("syncedLyrics"), "LRCLIB")?.takeIf { it.synced } ?: Lrc.parse(s("plainLyrics"), "LRCLIB")
     }
 
@@ -59,7 +67,7 @@ object Words {
         return (0 until songs.length()).map { songs.getJSONObject(it) }.minByOrNull { val d = it.optDouble("duration", 0.0); if (sec > 1 && d > 0) abs(d / 1000 - sec) else 10.0 }?.getLong("id")
     }
 
-    fun neteaseLyrics(json: String): Lyrics? = Lrc.parse(JSONObject(json).optJSONObject("lrc")?.optString("lyric") ?: "", "NetEase")
+    fun neteaseLyrics(json: String): Lyrics? = Lrc.parse(JSONObject(json).optJSONObject("lrc")?.str("lyric") ?: "", "NetEase")
 
     private fun kugou(title: String, artist: String, ms: Long): Lyrics? {
         val (id, key) = kugouPick(Net.text("https://lyrics.kugou.com/search?" + Net.query("ver" to "1", "man" to "yes", "client" to "pc", "keyword" to if (artist.isEmpty()) title else "$artist - $title", "duration" to ms.toString()))) ?: return null
@@ -76,7 +84,7 @@ object Words {
     private fun ovh(title: String, artist: String): Lyrics? = if (title.isEmpty() || artist.isEmpty()) null else ovhLyrics(Net.text("https://api.lyrics.ovh/v1/${Net.enc(artist)}/${Net.enc(title)}"))
 
     fun ovhLyrics(json: String): Lyrics? {
-        val raw = JSONObject(json).optString("lyrics")
+        val raw = JSONObject(json).str("lyrics")
         return Lrc.parse(if (raw.startsWith("Paroles de la chanson ")) raw.substringAfter('\n', "") else raw, "Lyrics.ovh")
     }
 

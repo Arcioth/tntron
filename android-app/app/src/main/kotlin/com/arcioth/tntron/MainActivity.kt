@@ -10,6 +10,7 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.KeyEvent
@@ -17,6 +18,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -82,10 +84,10 @@ class MainActivity : ComponentActivity(), Window {
     private fun settings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
     private var asked = 0L
-    private val music = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) hub.scan() else if (System.currentTimeMillis() - asked < 400) settings()
+    private val music = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (hub.library.allowed()) hub.scan() else if (System.currentTimeMillis() - asked < 400) settings()
     }
-    override fun askMusic() { asked = System.currentTimeMillis(); music.launch(hub.library.permission) }
+    override fun askMusic() { asked = System.currentTimeMillis(); music.launch(hub.library.permissions) }
 
     private val bluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         hub.pc.paired(); if (!ok && System.currentTimeMillis() - asked < 400) settings()
@@ -102,6 +104,10 @@ class MainActivity : ComponentActivity(), Window {
         val need = buildList { if (hub.streaming.records) add(Manifest.permission.RECORD_AUDIO); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }.filter { !has(it) }
         if (need.isEmpty()) capture() else sounds.launch(need.toTypedArray())
     }
+
+    private var going: List<Uri> = emptyList()
+    private val deleting = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r -> if (r.resultCode == Activity.RESULT_OK) hub.deleted(going) }
+    override fun askDelete(songs: List<Uri>) { if (Build.VERSION.SDK_INT >= 30) { going = songs; deleting.launch(IntentSenderRequest.Builder(MediaStore.createDeleteRequest(contentResolver, songs).intentSender).build()) } }
 
     private val file = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) hub.scope.launch {

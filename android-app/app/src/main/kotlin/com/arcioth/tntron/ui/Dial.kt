@@ -87,7 +87,7 @@ fun Above(mode0: String, buttons: List<Block.Item>, modifier: Modifier = Modifie
                 Fit(words.joinToString("\n") { it.ifEmpty { "\u266A" } }, size * .6f, 26f, Modifier.weight(1f, false).padding(top = 4.dp), lines = 5, lh = .92f, tallest = 170.dp)
             } else {
                 Fit(n.song?.title ?: "Nothing playing", size, 34f, Modifier.weight(1f, false), lines = 3, lh = .86f, tight = -.008f, tallest = (size * 1.8f).dp)
-                Say(if (n.song != null) n.song!!.artist else "Pick a folder", 27f, Modifier.padding(top = 9.dp), i.muted, weight = skin.light)
+                Row(Modifier.padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) { Say(if (n.song != null) n.song!!.artist else "Pick a folder", 27f, Modifier.weight(1f, false), i.muted, weight = skin.light); Badges(27f) }
             }
             Spacer(Modifier.weight(.01f))
             Row(Modifier.offset(x = (-9).dp), Arrangement.spacedBy(8.dp)) { buttons.forEach { b -> fn(b.id)?.let { f -> IconKey(f.icon, f.name, on = f.on && b.id != "like", onClick = f.run) } } }

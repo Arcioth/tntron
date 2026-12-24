@@ -34,6 +34,7 @@ interface Window {
     fun askMusic()
     fun askBluetooth()
     fun askCapture()
+    fun askDelete(songs: List<Uri>)
     fun pickFile()
     fun pickFolder()
 }
@@ -74,12 +75,14 @@ class Hub private constructor(val app: Application) : Actions {
 
     @Volatile private var byId: Map<String, Song> = emptyMap()
     @Volatile private var paths: Map<String, String> = emptyMap()
+    @Volatile private var ids: Map<String, String> = emptyMap()
     /** Songs from elsewhere that were played or put in the list. */
     private val guests = java.util.concurrent.ConcurrentHashMap<String, Song>()
     private var found = Library.Found(emptyList(), emptyList(), emptyMap())
 
     fun songById(id: String): Song? = byId[id] ?: guests[id] ?: likes.values.firstOrNull { it.song.id == id }?.song
     fun pathOf(s: Song): String? = paths[s.id]
+    fun songAt(path: String): Song? = ids[path]?.let { byId[it] }
 
     private fun start() {
         Net.agent = "tntron/${BuildConfig.VERSION_NAME} (https://github.com/Arcioth/tntron)"
@@ -136,7 +139,7 @@ class Hub private constructor(val app: Application) : Actions {
 
     private suspend fun read() {
         val f = withContext(Dispatchers.IO) { library.read() }
-        found = f; byId = f.songs.associateBy { it.id }; paths = f.paths
+        found = f; byId = f.songs.associateBy { it.id }; paths = f.paths; ids = f.paths.entries.associate { it.value to it.key }
         show(); PlayerService.libraryChanged()
         videos.known(byId.keys, paths.values)
     }
@@ -145,9 +148,8 @@ class Hub private constructor(val app: Application) : Actions {
 
     private fun show() {
         val on = found.folders.filter { shown(it.id) }
-        val back = paths.entries.associate { it.value to it.key }
         // A liked file can get a new number when Android looks through its storage again.
-        val hearts = likes.values.mapNotNull { l -> if (l.song.source != Source.PHONE) l.song else byId[l.song.id]?.takeIf { paths[it.id] == l.path } ?: back[l.path]?.let { byId[it] } }.reversed()
+        val hearts = likes.values.mapNotNull { l -> if (l.song.source != Source.PHONE) l.song else byId[l.song.id]?.takeIf { paths[it.id] == l.path } ?: songAt(l.path) }.reversed()
         state.liked = hearts.map { it.id }.toSet()
         state.musicFolders = found.folders.map { MusicFolder(it.id, it.name, it.count, shown(it.id)) }
         state.songs = on.flatMap { it.songs }
@@ -162,6 +164,13 @@ class Hub private constructor(val app: Application) : Actions {
         val words = q.trim().lowercase().split(' ').filter { it.isNotEmpty() }; if (words.isEmpty()) return emptyList()
         return state.songs.filter { s -> val t = "${s.title} ${s.artist} ${s.album}".lowercase(); words.all { it in t } }.sortedBy { if (it.title.lowercase().startsWith(words[0])) 0 else 1 }.take(200)
     }
+
+    /** Android itself asks before anything is deleted. */
+    fun delete(songs: List<Song>) {
+        val here = songs.filter { it.source == Source.PHONE }.map { Uri.parse(it.id) }; if (here.isEmpty()) return
+        if (Build.VERSION.SDK_INT < 30) toast("On this phone only its own file app can delete songs") else window?.askDelete(here)
+    }
+    fun deleted(gone: List<Uri>) { player.forget(gone.map { it.toString() }.toSet()); toast(if (gone.size == 1) "The song was deleted" else "${songs(gone.size)} were deleted"); scan() }
 
     override fun allowMusic() { window?.askMusic() }
     override fun rescan() { if (onPc) pc.rescan() else { toast("Looking for new music"); scan() } }
@@ -178,7 +187,7 @@ class Hub private constructor(val app: Application) : Actions {
 
     private suspend fun likes() {
         val t = withContext(Dispatchers.IO) { store.read("likes.json") } ?: return
-        runCatching { val a = org.json.JSONArray(t); for (i in 0 until a.length()) { val o = a.getJSONObject(i); val s = History.song(o); val p = o.optString("path"); likes[p.ifEmpty { s.id }] = Like(s, p) } }
+        runCatching { val a = org.json.JSONArray(t); for (i in 0 until a.length()) { val o = a.getJSONObject(i); val s = History.song(o); val p = o.str("path"); likes[p.ifEmpty { s.id }] = Like(s, p) } }
     }
 
     fun likedSongs(): List<Song> = state.folders.firstOrNull { it.id == LIKED }?.songs ?: emptyList()
@@ -202,7 +211,8 @@ class Hub private constructor(val app: Application) : Actions {
     private val writer = Dispatchers.IO.limitedParallelism(1)
     fun later(work: () -> Unit) { scope.launch(writer) { work() } }
 
-    private fun guests(songs: List<Song>) { for (s in songs) if (s.source != Source.PHONE) guests[s.id] = s }
+    private fun guests(songs: List<Song>) { for (s in songs) guest(s) }
+    fun guest(s: Song) { if (s.source != Source.PHONE) guests[s.id] = s }
 
     override fun toggle() { if (onPc) pc.toggle() else player.toggle() }
     override fun next() { if (onPc) pc.next() else player.next() }
@@ -214,7 +224,8 @@ class Hub private constructor(val app: Application) : Actions {
     override fun mute() { if (onPc) pc.mute() else player.mute() }
     override fun sleep(minutes: Int) { if (onPc) pc.sleep(minutes) else player.sleep(minutes) }
     override fun loopMark() { if (onPc) pc.loopMark() else player.loopMark() }
-    override fun sound(s: Sound) { if (onPc) pc.sound(s) else { player.sound(s); saveSoon() } }
+    override fun sound(s: Sound) { if (onPc) pc.sound(s) else soundHere(s) }
+    fun soundHere(s: Sound) { player.sound(s); saveSoon() }
 
     override fun play(songs: List<Song>, at: Int, shuffle: Boolean) {
         val s = songs.getOrNull(at) ?: return
@@ -255,7 +266,7 @@ class Hub private constructor(val app: Application) : Actions {
         if (queueSaved !== phone.queue && first.isCompleted) { queueSaved = phone.queue; saveQueue() }
         if (playingChanged) {
             if (!phone.playing) { keepPlace(); saveHistory() }
-            ext.changed()
+            ext.playingChanged()
         }
         if (playingChanged || widgetOf != phone.song) { widgetOf = phone.song; PlayerWidget.update(app, this) }
         if (phone.shuffle != shuffleSaved || phone.repeat != repeatSaved) { shuffleSaved = phone.shuffle; repeatSaved = phone.repeat; if (first.isCompleted) saveQueue() }
@@ -270,7 +281,7 @@ class Hub private constructor(val app: Application) : Actions {
         PlayerService.liked(phone.liked)
         finder.look(s)
         if (first.isCompleted) { saveQueue(); stats() }
-        ext.changed()
+        ext.songChanged(s)
     }
 
     fun songAgain() { restMs = 0; counted = false }
@@ -317,8 +328,8 @@ class Hub private constructor(val app: Application) : Actions {
 
     fun seen(on: Boolean) {
         visible = on
-        if (on) { wakeService(); if (library.allowed() == state.needsMusic) scan(); pc.wake(); wallpaper() }
-        else { releaseService(); keepPlace(); saveHistory(); pc.rest() }
+        if (on) { wakeService(); if (library.allowed() == state.needsMusic) scan(); pc.wake(); wallpaper(); ext.wake() }
+        else { releaseService(); keepPlace(); saveHistory(); pc.rest(); ext.save() }
         listen()
     }
 
@@ -374,9 +385,16 @@ class Hub private constructor(val app: Application) : Actions {
     /** A theme, an extension or a whole backup from the PC. */
     fun imported(name: String, data: ByteArray) {
         val t = try { Tnt.read(name, data) } catch (e: Exception) { toast(e.message ?: "tntron cannot read this file"); return }
+        scope.launch { try { take(t) } catch (e: IllegalArgumentException) { toast(e.message ?: "tntron cannot use this file") } }
+    }
+
+    private suspend fun take(t: Tnt.Content) {
         val new = t.extensions.filter { ext.install(it) }
         t.theme?.let { th -> store.set("themes", store.all("themes").filterTo(HashSet()) { runCatching { Tnt.theme(org.json.JSONObject(it))?.slug != th.slug }.getOrDefault(false) } + Tnt.write(th).toString()); themes() }
         val on = state.themes.firstOrNull { it.slug == t.slug }?.also { colours("theme:" + it.slug) }
+        // What does more than bring looks waits for its switch, next to what it can do.
+        val waiting = new.map { org.json.JSONObject(it.manifest).str("id") }.mapNotNull { id -> state.extensions.firstOrNull { it.id == id && !it.on } }
+        if (waiting.size == 1) state.go("extset:" + waiting[0].id) else if (waiting.isNotEmpty()) state.go("extensions")
         toast(when { new.size == 1 -> "${new[0].name} was added"; new.isNotEmpty() -> "${new.size} extensions were added"; on != null -> "${on.label} is on"; else -> "Everything in this file is already here" })
     }
 
@@ -400,6 +418,7 @@ class Hub private constructor(val app: Application) : Actions {
 
     override fun extension(id: String, on: Boolean) = ext.enable(id, on)
     override fun extAction(ext: String, action: String, value: Any?) = this.ext.action(ext, action, value)
+    override fun removeExtension(id: String) { state.pages.remove("extset:$id"); ext.remove(id) }
     override fun youtubeSearch(query: String) = videos.search(query)
     override fun youtubeDownload(song: Song) = videos.save(song)
     override fun podcastSearch(query: String) = podcasts.search(query)

@@ -14,8 +14,8 @@ object Feeds {
 
     fun found(json: String): List<Show> {
         val a = JSONObject(json).optJSONArray("results") ?: return emptyList()
-        return (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optString("feedUrl").isNotEmpty() }.map {
-            Show(it.getString("feedUrl"), it.optString("collectionName", it.optString("trackName")), it.optString("artistName"), it.optString("artworkUrl600", it.optString("artworkUrl100")), emptyList())
+        return (0 until a.length()).map { a.getJSONObject(it) }.filter { it.str("feedUrl").isNotEmpty() }.map {
+            Show(it.getString("feedUrl"), it.str("collectionName", it.str("trackName")), it.str("artistName"), it.str("artworkUrl600", it.str("artworkUrl100")), emptyList())
         }
     }
 

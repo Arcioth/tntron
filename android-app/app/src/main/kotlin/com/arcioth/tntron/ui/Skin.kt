@@ -20,7 +20,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -147,12 +152,19 @@ fun type(size: Float, font: FontFamily = skin.display, weight: FontWeight = if (
     TextStyle(color = color, fontSize = size.sp, fontFamily = font, fontWeight = weight, lineHeight = lh.em, lineHeightStyle = TRIM, textAlign = align, letterSpacing = tight.em)
 
 /** Gives text exactly its line height, also where the system would make a tight line taller. */
-private fun Modifier.exact(size: Float, lh: Float) = layout { m, c ->
-    val p = m.measure(c)
-    val line = size.sp.toPx() * lh
-    val h = Math.round(line * (1 + Math.round((p[LastBaseline] - p[FirstBaseline]) / line)))
-    layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+private data class Exact(val size: Float, val lh: Float) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val line = size.sp.toPx() * lh
+        // Android leaves lines out as soon as the text is a little too high, so it must not hear of a limit that the lines themselves keep.
+        val p = measurable.measure(if (constraints.hasBoundedHeight) constraints.copy(minHeight = 0, maxHeight = constraints.maxHeight + size.sp.roundToPx() / 2) else constraints)
+        val h = Math.round(line * (1 + Math.round((p[LastBaseline] - p[FirstBaseline]) / line)))
+        return layout(p.width, h) { p.place(0, (h - p.height) / 2) }
+    }
+    private fun IntrinsicMeasureScope.high(natural: Int): Int { val line = size.sp.toPx() * lh; return Math.round(line * Math.round(natural / line).coerceAtLeast(1)) }
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = high(measurable.maxIntrinsicHeight(width))
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = high(measurable.minIntrinsicHeight(width))
 }
+private fun Modifier.exact(size: Float, lh: Float) = this then Exact(size, lh)
 
 /** Text in the design's display face. */
 @Composable
@@ -175,7 +187,7 @@ fun Fit(text: String, max: Float, min: Float, modifier: Modifier = Modifier, col
         val style = type(max, lh = lh, tight = tight, align = align)
         val width = constraints.maxWidth
         val px = with(LocalDensity.current) { 1.sp.toPx() }
-        val tall = with(LocalDensity.current) { if (tallest == Dp.Unspecified) Float.MAX_VALUE else tallest.toPx() }
+        val tall = minOf(with(LocalDensity.current) { if (tallest == Dp.Unspecified) Float.MAX_VALUE else tallest.toPx() }, if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else Float.MAX_VALUE)
         val size = remember(text, width, tall, max, min, lines, style.fontFamily) {
             var s = max
             val words = text.split(' ', '\n')
@@ -188,7 +200,8 @@ fun Fit(text: String, max: Float, min: Float, modifier: Modifier = Modifier, col
             }
             s.coerceAtLeast(min)
         }
-        BasicText(text, Modifier.exact(size, lh), style.copy(fontSize = size.sp, color = color), overflow = TextOverflow.Ellipsis, maxLines = lines, softWrap = lines > 1)
+        val left = (tall / (size * lh * px) + .02f).toInt().coerceIn(1, lines)
+        BasicText(text, Modifier.exact(size, lh), style.copy(fontSize = size.sp, color = color), overflow = TextOverflow.Ellipsis, maxLines = left, softWrap = left > 1)
     }
 }
 

@@ -317,49 +317,38 @@ private fun ExtensionsPage() {
     Page("Extensions", end = { IconKey("plus", "Add an extension from a file", bare = true) { x.importFile() } }) {
         item { Note("Small Lua files that change what tntron does. The same ones run on your PC.") }
         val mine = a.extensions.filter { !it.pcOnly }; val pc = a.extensions.filter { it.pcOnly }
-        items(mine.size, { mine[it].id }) { k -> val e = mine[k]; Line(e.name, e.error.ifEmpty { e.about }, first = k == 0, last = k == mine.lastIndex, height = 76f, end = {
-            if (e.on && a.extSettings.any { it.ext == e.id }) IconKey("gear", "Settings of ${e.name}", bare = true) { a.go("extset:" + e.id) }
-            Toggle(e.on, e.name) { x.extension(e.id, it) }
-        }) { if (e.on) (a.extTabs.firstOrNull { it.ext == e.id }?.let { a.go("ext:${it.ext}/${it.id}") } ?: if (a.extSettings.any { it.ext == e.id }) a.go("extset:" + e.id) else Unit) } }
+        if (mine.isEmpty()) item { Note("This build of tntron has no engine for extensions.") }
+        items(mine.size, { mine[it].id }) { k -> val e = mine[k]; val tab = if (e.on) a.extTabs.firstOrNull { it.ext == e.id } else null
+            Line(e.name, e.error.ifEmpty { e.about }, first = k == 0, last = k == mine.lastIndex, height = 76f, end = {
+                if (tab != null) IconKey("gear", "About ${e.name}", bare = true) { a.go("extset:" + e.id) }
+                Toggle(e.on, e.name) { x.extension(e.id, it) }
+            }) { a.go(if (tab != null) "ext:${tab.ext}/${tab.id}" else "extset:" + e.id) } }
         if (pc.isNotEmpty()) { item { Label("Only on the PC") }; items(pc.size, { pc[it].id }) { k -> Line(pc[k].name, pc[k].about, first = k == 0, last = k == pc.lastIndex, height = 76f) } }
     }
 }
 
 @Composable
-private fun ExtPage(p: ExtPanel) = Page(p.title) { items(p.widgets.size) { Widget(p.ext, p.widgets[it], Modifier.fillMaxWidth()) } }
+private fun ExtPage(p: ExtPanel) = Page(p.title) { widgets(p.ext, p.widgets) }
 
+/** Its settings, what it is and what it may do. */
 @Composable
 private fun ExtSettings(ext: String) {
-    val a = app
-    val name = a.extensions.firstOrNull { it.id == ext }?.name ?: "Extension"
-    Page(name) { for (p in a.extSettings.filter { it.ext == ext }) { item { Label(p.title) }; items(p.widgets.size) { Widget(ext, p.widgets[it], Modifier.fillMaxWidth()) } } }
-}
-
-/** What an extension puts on the screen, in the look of the active design. */
-@Composable
-fun Widget(ext: String, w: Block, m: Modifier = Modifier) {
-    val x = acts; val i = ink
-    val side = Modifier.padding(horizontal = skin.side.dp, vertical = 5.dp)
-    when (w.type) {
-        "heading" -> Label(w.s("text"), m)
-        "text" -> Read(w.s("text"), if (skin.family == "disc") 23f else 15f, m.then(side), if (w.b("muted")) i.muted else i.text, lines = 30, lh = 1.4f)
-        "badge" -> Row(m.then(side)) { Row(Modifier.clip(round(if (skin.family == "pixel") 0f else 99f)).background(if (w.b("accent")) i.accent else i.key).padding(12.dp, 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { if (w.s("icon").isNotEmpty()) Icon(w.s("icon"), if (w.b("accent")) i.onAccent else i.text, size = 16.dp); Read(w.s("text"), 14f, color = if (w.b("accent")) i.onAccent else i.text) } }
-        "row" -> Row(m, verticalAlignment = Alignment.CenterVertically) { for (c in w.children) Widget(ext, c, Modifier.weight(1f)) }
-        "grid" -> Column(m.padding(vertical = 4.dp), Arrangement.spacedBy(skin.gap.dp)) { val n = w.i("columns", 2).coerceIn(1, 3); for (r in w.children.chunked(n)) Row(verticalAlignment = Alignment.Top) { for (c in r) Widget(ext, c, Modifier.weight(1f)); repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } }
-        "button" -> Box(m.padding(horizontal = (skin.side / 2).dp, vertical = 4.dp)) { Key(w.s("icon"), w.s("label"), Modifier.fillMaxWidth(), on = w.b("active"), hot = w.b("accent"), height = 54f) { x.extAction(ext, w.s("id"), null) } }
-        "toggle" -> Line(w.s("label"), end = { Toggle(w.b("value"), w.s("label")) { x.extAction(ext, w.s("id"), it) } }, height = 60f)
-        "slider" -> { val lo = w.f("min"); val hi = w.f("max", 1f); val st = w.f("step", 1f).coerceAtLeast(.0001f); val v = w.f("value"); fun n(f: Float) = if (st >= 1) "${Math.round(f)}" else fmt("%.2f", f)
-            Slide(w.s("label"), (v - lo) / (hi - lo).coerceAtLeast(.0001f), n(v) + w.s("unit").let { if (it.isEmpty()) "" else " $it" }, m.padding(vertical = 7.dp), if (skin.family == "soft") "sliders" else "", steps = ((hi - lo) / st).let { if (it <= 200) Math.round(it) else 0 }) { p -> x.extAction(ext, w.s("id"), (lo + Math.round(p * (hi - lo) / st) * st).toDouble()) } }
-        "progress" -> { val v = w.f("value") / w.f("max", 1f).coerceAtLeast(.0001f); Column(m.then(side)) { Read(w.s("label"), 14f, Modifier.padding(bottom = 6.dp), i.text); Row(Modifier.fillMaxWidth().height(if (skin.family == "pixel") 14.dp else 8.dp).clip(round(if (skin.family == "pixel") 0f else 99f)).background(i.line)) { Box(Modifier.fillMaxHeight().fillMaxWidth(v.coerceIn(0f, 1f)).background(i.accent)) } } }
-        "input" -> { var t by remember(w.s("id")) { mutableStateOf(w.s("value")) }; Column(m.padding(vertical = 6.dp)) { if (w.s("label").isNotEmpty()) Read(w.s("label"), 14f, side, i.text); Field(t, w.s("placeholder"), icon = "", done = { x.extAction(ext, w.s("submit_action").ifEmpty { w.s("id") }, t) }) { t = it; x.extAction(ext, w.s("id"), it) }; if (w.s("submit_label").isNotEmpty()) Box(side) { Key("", w.s("submit_label"), Modifier.fillMaxWidth(), hot = true, height = 50f) { x.extAction(ext, w.s("submit_action").ifEmpty { w.s("id") }, t) } } } }
-        "visualizer" -> Bars(m.then(side).height(90.dp), i.accent)
-        "card" -> Column(m.then(side).clip(round(skin.corner.coerceAtMost(24f))).background(if (w.b("active")) i.soft else i.key).then(if (w.b("accent")) Modifier.border(2.dp, i.accent, round(skin.corner.coerceAtMost(24f))) else Modifier).then(if (w.s("id").isNotEmpty()) Modifier.tap { x.extAction(ext, w.s("id"), null) } else Modifier).padding(15.dp), Arrangement.spacedBy(3.dp)) {
-            val c = if (w.b("active")) i.onSoft else i.text
-            if (w.s("eyebrow").isNotEmpty()) Read(w.s("eyebrow"), 12.5f)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) { if (w.s("icon").isNotEmpty()) Icon(w.s("icon"), i.accent, size = 20.dp); Say(w.s("title"), if (skin.family == "pixel") 25f else if (skin.family == "disc") 31f else 16.5f, Modifier.weight(1f), c, 2); if (w.s("badge").isNotEmpty()) Read(w.s("badge"), 13f, color = i.accent) }
-            if (w.s("subtitle").isNotEmpty()) Read(w.s("subtitle"), 14f, lines = 4)
-            for (ch in w.children) Widget(ext, ch, Modifier.fillMaxWidth())
+    val a = app; val x = acts
+    val e = a.extensions.firstOrNull { it.id == ext } ?: return Page("Extension") { item { Note("This extension is not here any more.") } }
+    var sure by remember { mutableStateOf(false) }
+    Page(e.name) {
+        item { Note(e.about) }
+        if (!e.pcOnly) item { Line(if (e.on) "On" else "Off", last = false, height = 60f, end = { Toggle(e.on, e.name) { x.extension(e.id, it) } }) }
+        if (e.error.isNotEmpty()) item { Note(e.error, color = ink.text) }
+        for (t in a.extTabs.filter { it.ext == ext }) item { Line(t.title, icon = t.icon.ifEmpty { "puzzle" }, first = false) { a.go("ext:${t.ext}/${t.id}") } }
+        for (p in a.extSettings.filter { it.ext == ext }) { item { Label(p.title) }; widgets(ext, p.widgets) }
+        item {
+            Spacer(Modifier.height(10.dp))
+            abilities(e.can).let { if (it.isNotEmpty()) Note(it) }
+            if (e.needs.isNotEmpty()) Note("Needs " + e.needs.joinToString(" and ") { n -> a.extensions.firstOrNull { it.id == n }?.name ?: n } + ".")
+            Note(listOf("Version ${e.version}", e.author.let { if (it.isEmpty()) "" else "by $it" }).filter { it.isNotEmpty() }.joinToString(" "))
         }
+        if (e.own) item { Spacer(Modifier.height(10.dp)); Big(if (sure) "Tap again to remove it" else "Remove", icon = "trash", quiet = true) { if (sure) x.removeExtension(e.id) else sure = true } }
     }
 }
 

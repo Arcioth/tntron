@@ -245,7 +245,23 @@ private fun TitleBlock(b: Block, m: Modifier) {
         }
         Fit(n.song?.title ?: if (a.device == Device.PC && !a.link.connected) "PC not reachable" else "Nothing playing", max, b.f("min", max * .5f), Modifier.fillMaxWidth(), lines = maxOf(lines, 2), lh = when (skin.family) { "soft" -> 1.1f; "pixel" -> .84f; else -> 1f },
             tight = b.f("tight"), tallest = (max * lines * 1.12f).dp)
-        if (b.b("artist", true)) Read(n.song?.artist?.ifEmpty { n.song?.album } ?: if (a.needsMusic) "Allow tntron to read your music" else "Pick a folder to start", b.f("sub", 15f), Modifier.padding(top = b.f("subgap", 3f).dp))
+        if (b.b("artist", true)) Row(Modifier.padding(top = b.f("subgap", 3f).dp), verticalAlignment = Alignment.CenterVertically) {
+            Read(n.song?.artist?.ifEmpty { n.song?.album } ?: if (a.needsMusic) "Allow tntron to read your music" else "Pick a folder to start", b.f("sub", 15f), Modifier.weight(1f, false))
+            Badges(b.f("sub", 15f))
+        }
+    }
+}
+
+/** A few words that extensions show next to the song. Some can be pressed. */
+@Composable
+fun Badges(size: Float) {
+    val a = app; val x = acts; if (a.device == Device.PC) return
+    for (b in a.extBadges.take(2)) {
+        val c = if (b.accent) ink.accent else ink.muted
+        Row(Modifier.padding(start = 12.dp).widthIn(max = 150.dp).then(if (b.action.isEmpty()) Modifier else Modifier.tap(b.text.ifEmpty { "Extension" }) { x.extAction(b.ext, b.action, null) }), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+            if (b.icon.isNotEmpty()) Icon(b.icon, c, size = (size * 1.15f).dp)
+            if (b.text.isNotEmpty()) { if (skin.family == "disc") Say(b.text, size, color = c, weight = skin.light) else Read(b.text, size, color = c) }
+        }
     }
 }
 

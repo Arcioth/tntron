@@ -48,7 +48,7 @@ fun App(state: AppState, actions: Actions, edges: Edges = Edges(), night: Boolea
         CompositionLocalProvider(LocalInk provides gliding(paletteNow(state, skin, night))) {
             BoxWithConstraints(Modifier.fillMaxSize().background(ink.ground)) {
                 val wide = maxWidth >= 700.dp && maxWidth > maxHeight
-                SideEffect { state.tablet = maxOf(maxWidth, maxHeight) >= 700.dp && minOf(maxWidth, maxHeight) >= 560.dp && wide }
+                SideEffect { state.wide = wide; state.tablet = maxOf(maxWidth, maxHeight) >= 700.dp && minOf(maxWidth, maxHeight) >= 560.dp }
                 val layout = if (wide) design.tablet else design.phone
                 val bright = ink.p.light
                 // Pixel leaves the ground free up there; only single squares fly past the clock.

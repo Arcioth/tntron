@@ -16,7 +16,7 @@ class Block(val type: String, private val o: JSONObject) {
     fun holds(type: String, key: String = ""): Boolean = this.type == type || (key.isNotEmpty() && items.any { it.id == key }) || children.any { it.holds(type, key) }
 
     fun has(k: String) = o.has(k)
-    fun s(k: String, d: String = ""): String = o.optString(k, d)
+    fun s(k: String, d: String = ""): String = o.str(k, d)
     fun f(k: String, d: Float = 0f): Float { val v = o.optDouble(k, Double.NaN); return if (v.isNaN()) d else v.toFloat() }
     fun i(k: String, d: Int = 0): Int = o.optInt(k, d)
     fun b(k: String, d: Boolean = false): Boolean = o.optBoolean(k, d)
@@ -32,8 +32,8 @@ class Block(val type: String, private val o: JSONObject) {
         companion object {
             fun of(v: Any?): Item? = when (v) {
                 is String -> Item(v, 1, false, null, 0f)
-                is JSONObject -> v.optString("id").takeIf { it.isNotEmpty() }?.let {
-                    Item(it, v.optInt("span", 1).coerceIn(1, 12), v.optBoolean("hot"), if (v.has("label")) v.optString("label") else null, v.optDouble("size", 0.0).toFloat())
+                is JSONObject -> v.str("id").takeIf { it.isNotEmpty() }?.let {
+                    Item(it, v.optInt("span", 1).coerceIn(1, 12), v.optBoolean("hot"), if (v.has("label")) v.str("label") else null, v.optDouble("size", 0.0).toFloat())
                 }
                 else -> null
             }
@@ -43,7 +43,7 @@ class Block(val type: String, private val o: JSONObject) {
     companion object {
         private fun JSONArray.f(i: Int) = optDouble(i, 0.0).toFloat()
         fun JSONArray.blocks(): List<Block> = (0 until length()).mapNotNull { i -> optJSONObject(i)?.let { of(it) } }
-        fun of(o: JSONObject): Block? = o.optString("type").takeIf { it.isNotEmpty() }?.let { Block(it, o) }
+        fun of(o: JSONObject): Block? = o.str("type").takeIf { it.isNotEmpty() }?.let { Block(it, o) }
     }
 }
 
@@ -63,26 +63,26 @@ class Design(val slug: String, val label: String, val about: String, val extensi
     companion object {
         /** Reads what `tntron.designs.register` handed over. Throws with a message a design's author can act on. */
         fun parse(o: JSONObject, extension: String = ""): Design {
-            val slug = o.optString("slug").ifEmpty { throw IllegalArgumentException("a design needs a slug") }
+            val slug = o.str("slug").ifEmpty { throw IllegalArgumentException("a design needs a slug") }
             val skin = o.optJSONObject("skin") ?: JSONObject()
-            val family = skin.optString("family", "pixel")
+            val family = skin.str("family", "pixel")
             require(family in FAMILIES) { "skin.family '$family' is not one of ${FAMILIES.joinToString()}" }
             val phone = layout(o.opt("phone"), "phone") ?: throw IllegalArgumentException("a design needs a phone table with pages")
             require(phone.page("now") != null) { "the phone table needs a page with id 'now'" }
             // A tablet table only has to say what is different from the phone.
             val wide = layout(o.opt("tablet"), "tablet")
             val tablet = if (wide == null) phone else Layout(phone.pages.map { p -> wide.page(p.id) ?: p } + wide.pages.filter { phone.page(it.id) == null }, wide.frame)
-            return Design(slug, o.optString("label", slug), o.optString("about"), extension,
-                SkinSpec(family, skin.optString("tone"), skin.keys().asSequence().associateWith { skin.get(it) }), phone, tablet)
+            return Design(slug, o.str("label", slug), o.str("about"), extension,
+                SkinSpec(family, skin.str("tone"), skin.keys().asSequence().associateWith { skin.get(it) }), phone, tablet)
         }
 
         private fun layout(v: Any?, where: String): Layout? {
             val a = v as? JSONArray ?: (v as? JSONObject)?.let { it.optJSONArray("pages") ?: JSONArray() } ?: return null
             val pages = (0 until a.length()).map { i ->
                 val p = a.optJSONObject(i) ?: throw IllegalArgumentException("$where page ${i + 1} is not a table")
-                val id = p.optString("id").ifEmpty { throw IllegalArgumentException("$where page ${i + 1} needs an id") }
+                val id = p.str("id").ifEmpty { throw IllegalArgumentException("$where page ${i + 1} needs an id") }
                 val body = p.optJSONObject("body") ?: p.optJSONArray("children")?.optJSONObject(0)
-                PageSpec(id, p.optString("label", id), p.optString("icon", "grid"), p.optBoolean("edge"), p.optBoolean("nav", true),
+                PageSpec(id, p.str("label", id), p.str("icon", "grid"), p.optBoolean("edge"), p.optBoolean("nav", true),
                     body?.let { Block.of(it) } ?: throw IllegalArgumentException("$where page '$id' has nothing in it"))
             }
             val frame = (v as? JSONObject)?.optJSONObject("frame")?.let { Block.of(it) }

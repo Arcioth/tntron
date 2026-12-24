@@ -22,7 +22,7 @@ object Lan {
 
     class Refused(why: String) : IOException(why)
 
-    fun read(o: JSONObject, host: String): Pc = Pc(o.optString("id"), o.optString("name"), host, o.optInt("port", PORT), o.optBoolean("needs_code"), o.optJSONArray("can")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet())
+    fun read(o: JSONObject, host: String): Pc = Pc(o.str("id"), o.str("name"), host, o.optInt("port", PORT), o.optBoolean("needs_code"), o.optJSONArray("can")?.let { a -> (0 until a.length()).map { a.str(it) }.toSet() } ?: emptySet())
 
     /** Every address that reaches a whole network this device is in. */
     fun everyone(): List<InetAddress> {
@@ -69,17 +69,17 @@ object Lan {
     fun ask(host: String, port: Int = PORT, ms: Int = 2500): Pc? = try {
         talk(host, port, ms) { say ->
             val a = say(JSONObject().put("cmd", "hello"))
-            a.optJSONObject("hello")?.let { read(it, host).copy(port = port) } ?: Pc("", "", host, port, a.optString("error") == "authentication required")
+            a.optJSONObject("hello")?.let { read(it, host).copy(port = port) } ?: Pc("", "", host, port, a.str("error") == "authentication required")
         }
     } catch (e: IOException) { null }
 
     /** Makes the PC show a code. */
-    fun pair(host: String, port: Int, id: String, name: String) = talk(host, port, 4000) { say -> say(JSONObject().put("cmd", "pair").put("id", id).put("name", name)).let { if (!it.optBoolean("ok")) throw Refused(it.optString("error", "The PC does not link phones right now")) } }
+    fun pair(host: String, port: Int, id: String, name: String) = talk(host, port, 4000) { say -> say(JSONObject().put("cmd", "pair").put("id", id).put("name", name)).let { if (!it.optBoolean("ok")) throw Refused(it.str("error", "The PC does not link phones right now")) } }
 
     /** Hands over the code and gets the key this phone uses from now on. */
     fun code(host: String, port: Int, id: String, code: String): String = talk(host, port, 4000) { say ->
         val a = say(JSONObject().put("cmd", "pair_code").put("id", id).put("code", code))
-        a.optString("token").ifEmpty { throw Refused(a.optString("error", "This is not the code")) }
+        a.str("token").ifEmpty { throw Refused(a.str("error", "This is not the code")) }
     }
 
     /** The PC may throw this phone's key away. */

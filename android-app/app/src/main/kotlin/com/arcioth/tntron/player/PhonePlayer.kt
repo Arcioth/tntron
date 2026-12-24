@@ -104,6 +104,12 @@ class PhonePlayer(private val context: Context, private val hub: Hub) : Player.L
 
     fun playNext(s: Song) { if (exo.mediaItemCount == 0) play(listOf(s), 0) else exo.addMediaItem(exo.currentMediaItemIndex + 1, item(context, s)) }
     fun enqueue(s: Song) { if (exo.mediaItemCount == 0) play(listOf(s), 0) else exo.addMediaItem(item(context, s)) }
+    /** Behind a line of the shown list. */
+    fun playAfter(line: Int, s: Song) { val i = shown.getOrNull(line); if (i == null) enqueue(s) else exo.addMediaItem(i + 1, item(context, s)) }
+    /** Takes out the [n] songs that would come next. */
+    fun removeNext(n: Int) { val at = now.queueAt + 1; for (i in shown.toList().drop(at).take(n).sortedDescending()) exo.removeMediaItem(i) }
+    /** Songs that do not exist any more. */
+    fun forget(ids: Set<String>) { for (i in exo.mediaItemCount - 1 downTo 0) if (exo.getMediaItemAt(i).mediaId in ids) exo.removeMediaItem(i) }
     fun playAt(line: Int) { shown.getOrNull(line)?.let { exo.seekTo(it, 0); resume() } }
     fun removeAt(line: Int) { shown.getOrNull(line)?.let { exo.removeMediaItem(it) } }
 
