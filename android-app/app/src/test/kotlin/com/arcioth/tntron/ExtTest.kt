@@ -81,6 +81,14 @@ class ExtTest {
 
     // ------------------------------------------------------------ small things
 
+    @Test fun wordsAroundNothingStayAway() {
+        val song = mapOf("title" to "Neon {artist} $1", "artist" to "Null Meridian", "folder" to "")
+        assertEquals("Neon {artist} $1 by Null Meridian", filledIn("{title} by {artist}", song::get))
+        assertEquals("", filledIn("From {folder}", song::get))
+        assertEquals("one value is enough", "Null Meridian, ", filledIn("{artist}, {folder}", song::get))
+        assertEquals("what is no hole stays as it is", "tntron {what} {", filledIn("tntron {what} {", song::get))
+    }
+
     @Test fun nothingIsNotTheWordNull() {
         val o = JSONObject().put("a", JSONObject.NULL).put("b", "x").put("n", 5)
         assertEquals("", o.str("a")); assertEquals("-", o.str("a", "-")); assertEquals("x", o.str("b")); assertEquals("", o.str("c")); assertEquals("5", o.str("n"))

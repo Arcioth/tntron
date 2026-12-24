@@ -525,7 +525,7 @@ The manifest needs `"permissions": ["designs:register"]` and `"platforms": ["and
 | `scroll` | A list that scrolls; `folders`, `songs`, `settings` and `functions` belong in here |
 | `picture` | The cover that falls apart; a finger across it seeks |
 | `cover`, `backdrop` | The cover: `shape` (`square`, `circle`, `wave12`), `radius` |
-| `title`, `text`, `heading`, `lyrics` | Words. `text` knows `{title}`, `{artist}` and `{folder}` |
+| `title`, `text`, `heading`, `lyrics` | Words. `text` knows `{title}`, `{artist}`, `{folder}`, `{device}` and `{bpm}`, and shows nothing while it has no value for any of them |
 | `time`, `seek` | Where the song is. `seek` has `style` = `line`, `squares`, `ticks` or `wave` |
 | `keys`, `buttons`, `chips`, `icon` | Things to press, named by what they do (see below) |
 | `disc`, `above` | The wheel of the Disc design and what stands above it. `mode` = `song`, `folders`, `sound`, `settings` or `auto` |

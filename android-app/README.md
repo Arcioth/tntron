@@ -23,6 +23,8 @@ The music player for your phone and tablet, and the remote for tntron on your PC
 
 Updates are installed the same way, over the old version. **If you have the old "tntron Remote", uninstall it first**: its versions were signed with keys that no longer exist, so Android doesn't accept an update for them.
 
+**In the car:** Android Auto hides apps that don't come from the Play Store until you allow them. Open Android Auto's settings on the phone, tap **Version and permission info** ten times, then choose **Developer settings** in the menu at the top and switch on **Unknown sources**.
+
 ## Linking your PC
 
 Open tntron on the PC. In its settings, the extension **Android & Bluetooth Link** has to be on. On the phone, open **Setup -> Linked PC**.

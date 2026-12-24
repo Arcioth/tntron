@@ -100,3 +100,12 @@ class Design(val slug: String, val label: String, val about: String, val extensi
         val FAMILIES = listOf("pixel", "disc", "soft", "panels", "cover")
     }
 }
+
+private val HOLE = Regex("\\{([a-z]+)\\}")
+
+/** Puts values into the {holes} of a text. When there is no value for any of them, the words around them go too: "From {folder}" says nothing without a song. */
+fun filledIn(text: String, value: (String) -> String?): String {
+    var holes = 0; var filled = 0
+    val out = HOLE.replace(text) { m -> val v = value(m.groupValues[1]); if (v == null) return@replace m.value; holes++; if (v.isNotEmpty()) filled++; v }
+    return if (holes > 0 && filled == 0) "" else out
+}

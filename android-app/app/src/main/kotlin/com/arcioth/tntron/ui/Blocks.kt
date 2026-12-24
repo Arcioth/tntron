@@ -139,7 +139,9 @@ fun Show(b: Block, m: Modifier = Modifier) {
 }
 
 /** {title}, {artist}, {folder}, {device} and {bpm} in a design's own texts. */
-private fun fillIn(t: String, a: AppState): String = if ('{' !in t) t else t.replace("{title}", a.now.song?.title ?: "").replace("{artist}", a.now.song?.artist ?: "").replace("{folder}", a.now.song?.folder?.substringAfterLast('/') ?: "").replace("{device}", deviceName(a)).replace("{bpm}", if (a.now.bpm > 0) "${a.now.bpm}" else "")
+private fun fillIn(t: String, a: AppState): String = filledIn(t) {
+    when (it) { "title" -> a.now.song?.title; "artist" -> a.now.song?.artist; "folder" -> a.now.song?.folder?.substringAfterLast('/'); "device" -> deviceName(a); "bpm" -> if (a.now.bpm > 0) "${a.now.bpm}" else ""; else -> null }
+}
 
 @Composable
 private fun Scroll(b: Block, m: Modifier) {
