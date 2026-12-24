@@ -99,11 +99,11 @@ class Link {
 
 data class SearchState(val query: String = "", val busy: Boolean = false, val songs: List<Song> = emptyList(), val error: String = "")
 
-/** Everything the screens show. The app fills it; the screens only read it and call [Actions]. */
-@Stable
 /** Says that something bright or dark lies behind the bottom of the screen, where the design has no plain ground. */
 class Low(val bright: Boolean)
 
+/** Everything the screens show. The app fills it; the screens only read it and call [Actions]. */
+@Stable
 class AppState {
     /** Milliseconds that only ever go up; every position is worked out from it. */
     var clock: () -> Long = { System.nanoTime() / 1_000_000 }

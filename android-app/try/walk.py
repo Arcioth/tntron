@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Walks through the app on a connected phone, checks that it does what it should and keeps a picture of every page.
 
-walk.py OUT [part...]  parts: start play pages designs life tablet ext file widget car pc online stream
+walk.py OUT [part...]  parts: buttons start play pages designs life tablet ext file widget car pc online stream
 The computer this runs on plays the PC: for `pc` tntron has to run on it with its messages in pc.log.
 """
 import os, re, shutil, socket, subprocess, sys, time, traceback, zipfile
@@ -27,12 +27,16 @@ def sh(cmd, timeout=60):
 
 
 def shot(name):
+    """Keeps a picture of the screen. Returns how clearly Android's own three buttons stand out in it, 0 to 1."""
     global shots
     shots += 1
     path = f"{OUT}/{shots:02d}-{name}"
     open(path + ".png", "wb").write(adb("exec-out", "screencap", "-p", binary=True))
+    r = subprocess.run(["convert", path + ".png", "-gravity", "south", "-crop", "100%x5%+0+0", "+repage", "-gravity", "center", "-crop", "70%x40%+0+0", "+repage", "-colorspace", "gray", "-crop", "3x1@", "+repage", "-format", "%[fx:maxima-minima] ", "info:"], capture_output=True)
+    clear = min(map(float, r.stdout.split()), default=0)
     subprocess.run(["convert", path + ".png", "-resize", "330x700", "-quality", "82", "-fill", "white", "-undercolor", "#000c", "-gravity", "south", "-pointsize", "13", "-annotate", "0", f"{shots:02d} {name}", path + ".jpg"])
     os.remove(path + ".png")
+    return clear
 
 
 def check(what, ok, more=""):
@@ -57,6 +61,11 @@ def nodes():
 def middle(n):
     a, b, c, d = map(int, re.findall(r"\d+", n["bounds"]))
     return (a + c) // 2, (b + d) // 2
+
+
+def holds(n, spot):
+    a, b, c, d = map(int, re.findall(r"\d+", n["bounds"]))
+    return a <= spot[0] <= c and b <= spot[1] <= d
 
 
 def find(text, all=None, part=False):
@@ -207,17 +216,17 @@ def row(text):
     """The line of a list that a text belongs to."""
     all = nodes()
     for hit in find(text, all):
-        x, y = middle(hit)
         for n in all:
-            a, b, c, d = map(int, re.findall(r"\d+", n["bounds"]))
-            if n["clickable"] == "true" and a <= x <= c and b <= y <= d:
+            if n["clickable"] == "true" and holds(n, middle(hit)):
                 return n
 
 
 def toggle(name, on=True):
     """Flips the switch that belongs to a line of a list."""
     def switch(all):
-        return [n for n in all if n["content-desc"] == name and n["checkable"] == "true"]
+        # The name stands on a node of its own when a switch is made of several parts.
+        named = [middle(n) for n in all if n["content-desc"] == name]
+        return [n for n in all if n["checkable"] == "true" and any(holds(n, m) for m in named)]
     hit = seek(switch)
     if not hit:
         return check(f"there is a switch called '{name}'", False, " ".join(str(n) for n in find(name))[:900] or words())
@@ -309,9 +318,23 @@ def pages():
             launch()
 
 @part
+def buttons():
+    """Many phones have three buttons at the bottom instead of the line for swiping, Samsung's even by default."""
+    sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"); time.sleep(5)
+
+
+def buttons_info():
+    """What Android believes to be behind its three buttons."""
+    d = sh("dumpsys window windows"); i = d.find(PKG + "/" + PKG + ".MainActivity")
+    print("window:", " ".join(re.findall(r"(?:apr|bhv|pfl|fl|vsysui|sysuil)=[^\n]*", d[i:i + 6000])[:6]))
+    for l in sh("dumpsys window windows | grep -E 'Window #.*(NavigationBar|Taskbar)'").splitlines(): print("drawn by:", l.strip()[:200])
+    for l in sh("dumpsys window displays | grep -iE 'appearance|NavBarColor|NavBarBack'").splitlines()[:8]: print("display:", l.strip()[:200])
+    for l in sh("dumpsys activity service com.android.systemui/.SystemUIService LightBarController | head -60").splitlines(): print("bar:", l.strip()[:200])
+    for l in sh("dumpsys activity service com.google.android.apps.nexuslauncher/com.android.quickstep.TouchInteractionService | grep -iE 'intensity|navbutton|isPhone|Darktheme|taskbarMode' | head -30").splitlines(): print("launcher:", l.strip()[:200])
+
+
+@part
 def designs():
-    # Many phones have three keys at the bottom instead of the line for swiping, Samsung's even by default.
-    sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"); time.sleep(4); launch()
     setup = "Setup"
     for d in ("Disc", "Android", "Panels", "Cover", "Pixel"):
         if d == "Android":  # Disc has its settings on a wheel
@@ -319,10 +342,15 @@ def designs():
         else:
             open_from(setup, "Design")
         time.sleep(0.8); tap(d); time.sleep(1.5); setup = "Setup" if d == "Pixel" else "Settings"
-        check(f"the design {d} draws", alive()); shot(f"{d.lower()}-list")
+        check(f"the design {d} draws", alive()); clear = {"list": shot(f"{d.lower()}-list")}
         sh("input keyevent BACK"); time.sleep(0.6)
         for p in {"Disc": ("Song", "Folders", "Sound", "Settings"), "Android": ("Library", "Sound", "Settings"), "Panels": ("Player", "Library", "Sound", "Settings"), "Cover": ("Player", "Library", "Sound", "Settings"), "Pixel": ("Song",)}[d]:
-            page(p); shot(f"{d.lower()}-{p.lower()}")
+            page(p); clear[p] = shot(f"{d.lower()}-{p.lower()}")
+        if not check(f"Android's three buttons can be seen in {d}", min(clear.values()) > .35, ", ".join(f"{k} {v:.2f}" for k, v in clear.items())) and d == "Disc":
+            buttons_info()
+            sh("input keyevent HOME"); time.sleep(2); launch(); print("after a visit to the home screen:", shot("back-from-home"))
+            sh("cmd uimode night yes"); time.sleep(3); launch(); print("with a dark phone:", shot("dark-phone")); buttons_info()
+            sh("cmd uimode night no"); time.sleep(3); launch(); print("with a light phone again:", shot("light-phone"))
 
 @part
 def life():
@@ -395,8 +423,7 @@ def file():
     tap("mine.zip", part=True); time.sleep(3); shot("added")
     check("the new design is on the list", there("My own")); scroll_to("My own"); tap("My own"); time.sleep(1.5); shot("own-design")
     line = row("My own"); check("the list says which one is on", bool(line) and "true" in (line["checked"], line["selected"]), str(line))
-    check("the copied design draws", alive() and there("Folders"), words())
-    page("Settings"); wheel("Design"); tap("Pixel"); time.sleep(1.5); shot("pixel-again")
+    page("Settings"); check("the copied design draws", alive() and there("Folders"), words()); shot("own-settings"); wheel("Design"); tap("Pixel"); time.sleep(1.5); shot("pixel-again")
 
 
 @part
@@ -500,7 +527,7 @@ def stream():
     server = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-listen", "1", "-timeout", "90", "-i", "rtmp://0.0.0.0:1935/live/test", "-t", "10", "-c", "copy", got])
     media("play", 1)
     open_from("Setup", "Stream"); tap("Own server"); time.sleep(0.5)
-    typing("rtmp://10.0.2.2:1935/live", "rtmp://server/live"); typing("test", "Key, if it needs one"); sh("input keyevent 66"); time.sleep(0.5); shot("stream-page")
+    typing("rtmp://10.0.2.2:1935/live", "rtmp://server/live", enter=True); typing("test", "Key, if it needs one", enter=True); shot("stream-page")
     swipe_down(); tap("Go live"); time.sleep(2); shot("stream-asks")
     if tap("A single app", part=True, need=False) or tap("Share one app", part=True, need=False):
         time.sleep(1); tap("Entire screen", part=True, need=False) or tap("Share entire screen", part=True, need=False); time.sleep(1); shot("stream-entire-screen")

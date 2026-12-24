@@ -43,6 +43,8 @@ class BasicsTest {
         assertTrue(Names.same(s("Nightcall", "Kavinsky", 258_000), s("Kavinsky - Nightcall (Official Video)", "KavinskyVEVO", 259_500)))
         assertTrue(Names.same(s("Déjà Vu", "Beyoncé"), s("Deja vu", "beyonce feat. Jay-Z")))
         assertTrue("no artist is no reason against it", Names.same(s("01", ""), s("01", "Someone")))
+        assertEquals("Never Gonna Give You Up (Official Video)", Names.alone("Rick Astley - Never Gonna Give You Up (Official Video)", "Rick Astley"))
+        for (t in listOf("Muse of Fire", "Muse", "Muse -", "Song - Muse")) assertEquals(t, Names.alone(t, "Muse"))
         assertFalse("another length is another version", Names.same(s("Nightcall", "Kavinsky", 258_000), s("Nightcall", "Kavinsky", 300_000)))
         assertFalse(Names.same(s("Intro", "One"), s("Intro", "Two")))
     }

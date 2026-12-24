@@ -63,10 +63,11 @@ class OnlineTest {
     @Test fun readsYoutubeAnswers() {
         val s = Youtube.songs(JSONObject("""{"contents":[{"videoRenderer":{"videoId":"jNQXAC9IVRw","title":{"runs":[{"text":"Me at "},{"text":"the zoo"}]},"ownerText":{"runs":[{"text":"jawed"}]},"lengthText":{"simpleText":"0:19"}}},
             {"videoRenderer":{"videoId":"jNQXAC9IVRw","title":{"simpleText":"twice"}}},{"adRenderer":{}},
+            {"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"simpleText":"Rick Astley - Never Gonna Give You Up"},"ownerText":{"simpleText":"Rick Astley - Topic"},"lengthText":{"simpleText":"3:33"}}},
             {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_VIDEO","contentId":"abcdefghijk","contentImage":{"x":[{"thumbnailBadgeViewModel":{"text":"1:02:03"}}]},"metadata":{"lockupMetadataViewModel":{"title":{"content":"Mix"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"DJ"}}]}]}}}}}},
             {"lockupViewModel":{"contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST","contentId":"PLxxxxxxxxxxx"}}]}"""))
-        assertEquals(listOf("Me at the zoo", "Mix"), s.map { it.title }); assertEquals(listOf("jawed", "DJ"), s.map { it.artist })
-        assertEquals(listOf(19_000L, 3_723_000L), s.map { it.durationMs }); assertEquals("https://www.youtube.com/watch?v=jNQXAC9IVRw", s[0].id)
+        assertEquals(listOf("Me at the zoo", "Never Gonna Give You Up", "Mix"), s.map { it.title }); assertEquals(listOf("jawed", "Rick Astley", "DJ"), s.map { it.artist })
+        assertEquals(listOf(19_000L, 213_000L, 3_723_000L), s.map { it.durationMs }); assertEquals("https://www.youtube.com/watch?v=jNQXAC9IVRw", s[0].id)
     }
 
     @Test fun picksTheBestSound() {

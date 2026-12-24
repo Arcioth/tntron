@@ -41,8 +41,8 @@ class MainActivity : ComponentActivity(), Window {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The designs draw behind Android's bars and say themselves how bright it is there.
-        SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
+        // The window starts black, so Android's clock and buttons start light. The designs draw behind them and say when it is bright there.
+        SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         upright(resources.configuration)
         hub.window = this

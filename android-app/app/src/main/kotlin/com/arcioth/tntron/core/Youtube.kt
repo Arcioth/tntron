@@ -59,7 +59,7 @@ object Youtube {
     fun songs(answer: JSONObject): List<Song> {
         val out = LinkedHashMap<String, Song>()
         fun words(o: JSONObject?): String = o?.str("simpleText")?.ifEmpty { null } ?: o?.optJSONArray("runs")?.let { a -> (0 until a.length()).joinToString("") { a.getJSONObject(it).str("text") } } ?: ""
-        fun add(id: String, title: String, by: String, time: String) { if (id.length == 11 && title.isNotEmpty() && id !in out) out[id] = Song(page(id), title, by, durationMs = Feeds.duration(time), source = Source.YOUTUBE, art = art(id)) }
+        fun add(id: String, title: String, by: String, time: String) { if (id.length == 11 && title.isNotEmpty() && id !in out) out[id] = song(id, title, by, Feeds.duration(time)) }
         walk(answer) { key, o ->
             when (key) {
                 "videoRenderer", "playlistVideoRenderer", "compactVideoRenderer" -> { add(o.str("videoId"), words(o.optJSONObject("title")), words(o.optJSONObject("ownerText") ?: o.optJSONObject("shortBylineText") ?: o.optJSONObject("longBylineText")), words(o.optJSONObject("lengthText"))); true }
@@ -85,12 +85,17 @@ object Youtube {
 
     fun art(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 
+    private fun song(id: String, title: String, channel: String, ms: Long): Song {
+        val by = channel.removeSuffix(" - Topic")
+        return Song(page(id), Names.alone(title, by), by, durationMs = ms, source = Source.YOUTUBE, art = art(id))
+    }
+
     fun video(id: String): Song {
         var why = ""
         for (app in APPS) {
             val d = player(app, id); val v = d.optJSONObject("videoDetails")
             if (v == null) { why = reason(d); continue }
-            return Song(page(id), v.str("title"), v.str("author").removeSuffix(" - Topic"), durationMs = v.str("lengthSeconds").toLongOrNull()?.times(1000) ?: 0, source = Source.YOUTUBE, art = art(id))
+            return song(id, v.str("title"), v.str("author"), v.str("lengthSeconds").toLongOrNull()?.times(1000) ?: 0)
         }
         throw IOException(why)
     }

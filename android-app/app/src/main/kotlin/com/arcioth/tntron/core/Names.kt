@@ -22,5 +22,12 @@ object Names {
         return plain(x.first) == plain(y.first) && (x.second.isEmpty() || y.second.isEmpty() || plain(x.second).let { p -> plain(y.second).let { q -> p == q || p in q || q in p } })
     }
 
+    /** The title of a video without its artist in front, who has a place of their own. */
+    fun alone(title: String, artist: String): String {
+        if (artist.isBlank() || !title.startsWith(artist, ignoreCase = true)) return title
+        val rest = title.drop(artist.length).trimStart()
+        return if (rest.isNotEmpty() && rest[0] in "-\u2013\u2014:|") rest.drop(1).trim().ifEmpty { title } else title
+    }
+
     private fun plain(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).filter { it.isLetterOrDigit() }
 }

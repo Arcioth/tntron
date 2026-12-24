@@ -82,7 +82,7 @@ jobs:
       matrix:
         include:
           - { name: player, api: 35, parts: "start play pages life tablet" }
-          - { name: designs, api: 35, parts: "start play designs car widget" }
+          - { name: designs, api: 35, parts: "buttons start play designs car widget" }
           - { name: extensions, api: 35, parts: "start ext file" }
           - { name: pc, api: 35, parts: "start pc" }
           - { name: online, api: 35, parts: "start online stream" }
