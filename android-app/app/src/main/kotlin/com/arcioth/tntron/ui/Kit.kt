@@ -262,6 +262,9 @@ fun Big(text: String, modifier: Modifier = Modifier, icon: String = "", enabled:
     }
 }
 
+/** The icons of fields that look for something; the keyboard shows a magnifier there and a tick everywhere else. */
+private val LOOKS = setOf("search", "youtube", "podcast")
+
 /** A line to type in. */
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, icon: String = "search", number: Boolean = false, secret: Boolean = false, done: (() -> Unit)? = null, onChange: (String) -> Unit) {
@@ -273,7 +276,7 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, icon: Stri
     BasicTextField(
         value, onChange, modifier.fillMaxWidth().padding(horizontal = if (s.family == "pixel") 0.dp else s.side.dp), textStyle = style, singleLine = true, cursorBrush = SolidColor(i.accent),
         visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else if (secret) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Search),
+        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else if (secret) KeyboardType.Password else KeyboardType.Text, imeAction = if (icon in LOOKS) ImeAction.Search else ImeAction.Done),
         keyboardActions = KeyboardActions(onAny = { focus.clearFocus(); done?.invoke() }),
         decorationBox = { inner ->
             Row(Modifier.fillMaxWidth().height(h.dp).clip(round(if (s.family == "disc") 0f else if (s.family == "pixel") 0f else 99f))

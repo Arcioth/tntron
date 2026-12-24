@@ -165,7 +165,7 @@ def media(key, wait=2.0):
 
 def typing(text, field=None, enter=False):
     if field:
-        tap(field)
+        seek(lambda all: find(field, all)); tap(field)  # the keyboard may cover it
     sh("input text '" + text.replace(" ", "%s") + "'")
     time.sleep(0.8)
     if enter:
@@ -290,7 +290,8 @@ def play():
     for k in range(2):
         media("next", 3.5); c = session(); names.append(c["what"]); check("the next song plays", c["playing"], c["what"]); shot(f"next-{k + 1}")
     check("three different songs came", len(set(names)) == 3, " / ".join(names))
-    sh("cmd statusbar expand-notifications"); time.sleep(4); shot("notification"); sh("cmd statusbar collapse"); time.sleep(1)
+    # The middle song has one before and one after it, so the card shows all keys.
+    media("previous", 1); media("previous", 2); sh("cmd statusbar expand-notifications"); time.sleep(4); shot("notification"); sh("cmd statusbar collapse"); time.sleep(1)
     media("pause"); check("pause pauses", not session()["playing"])
 
 @part

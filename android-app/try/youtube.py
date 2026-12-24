@@ -27,12 +27,12 @@ def ask(what, app, **extra):
 
 
 def fetch(url, agent, head, want):
-    """How a download goes: its answer, or the speed at which [want] bytes come."""
+    """How a download goes: its answer, or the speed at which up to [want] bytes come."""
     t = time.time()
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": agent, **head}), timeout=15) as r:
             n = 0
-            while n < want and (b := r.read(65536)):
+            while n < want and time.time() - t < 6 and (b := r.read(16384)):
                 n += len(b)
             return f"{r.status} {n / 1024 / max(time.time() - t, .001):.0f} kB/s"
     except urllib.error.HTTPError as e:

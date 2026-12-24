@@ -50,7 +50,7 @@ fun fn(id: String, a: AppState, x: Actions): Fn? {
         "design" -> Fn("grid", "Design", note = a.design?.label ?: "") { a.go("design") }
         "colours" -> Fn("palette", "Colours", note = themeName(a)) { a.go("colours") }
         "moving" -> Fn("fx", "Motion", note = when (a.moving) { "off" -> "Off"; "soft" -> "Calm"; else -> "With the beat" }) { x.moving(when (a.moving) { "full" -> "soft"; "soft" -> "off"; else -> "full" }) }
-        "widget" -> Fn("tablet", "Widget", note = "On your home screen") { x.addWidget() }
+        "widget" -> Fn("tablet", "Widget", note = "Add to home screen") { x.addWidget() }
         "music" -> Fn("file", "Music folders", note = if (a.musicFolders.all { it.on }) "All of ${phoneName(a).lowercase()}" else "${a.musicFolders.count { it.on }} of ${a.musicFolders.size}") { a.go("music") }
         "words" -> Fn("lyrics", "Lyrics", note = if (a.lyricsOnline) "Files, then online" else "Only from files") { a.go("words") }
         "about" -> Fn("info", "About", note = a.version) { a.go("about") }
