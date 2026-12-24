@@ -16,16 +16,24 @@ object Youtube {
 
     /** YouTube treats its apps differently and changes its mind, so the next one is asked when one gives nothing. */
     private val APPS = listOf(
+        // The one that needs no extra proof since the summer of 2026.
+        App("VISIONOS", "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            "clientVersion" to "1.02", "deviceMake" to "Apple", "deviceModel" to "RealityDevice17,1", "osName" to "visionOS", "osVersion" to "26.5.23O471"),
         App("ANDROID_VR", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
             "clientVersion" to "1.65.10", "deviceMake" to "Oculus", "deviceModel" to "Quest 3", "androidSdkVersion" to 32, "osName" to "Android", "osVersion" to "12L"),
-        App("IOS", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-            "clientVersion" to "20.10.4", "deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
-        App("ANDROID", "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-            "clientVersion" to "20.10.38", "androidSdkVersion" to 34, "osName" to "Android", "osVersion" to "14"),
+        App("IOS", "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            "clientVersion" to "21.26.4", "deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
+        App("ANDROID", "com.google.android.youtube/21.26.364 (Linux; U; Android 14) gzip",
+            "clientVersion" to "21.26.364", "androidSdkVersion" to 34, "osName" to "Android", "osVersion" to "14"),
+        // Videos made for children are kept from most of the others.
+        App("IOS_PRODUCER", "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            "clientVersion" to "0.147.945", "deviceMake" to "Apple", "deviceModel" to "iPhone16,2", "osName" to "iPhone", "osVersion" to "18.3.2.22D82"),
     )
     private val SITE = App("WEB", WEB, "clientVersion" to "2.20250925.01.00")
 
     @Volatile private var visitor = ""
+    /** Hears which way did not work and why, for whoever has to find out what YouTube changed. */
+    @Volatile var tell: (String) -> Unit = {}
 
     fun page(id: String) = "https://www.youtube.com/watch?v=$id"
 
@@ -88,11 +96,11 @@ object Youtube {
     fun stream(id: String, keep: Boolean = false): Stream {
         var why = "YouTube has no sound for this video"
         for (app in APPS) try {
-            val d = player(app, id)
-            val s = pick(d, app.agent, keep) ?: run { reason(d).let { if (it.isNotEmpty()) why = it }; null } ?: continue
+            val d = player(app, id); val s = pick(d, app.agent, keep)
+            if (s == null) { val r = reason(d); if (r.isNotEmpty()) why = r; tell("${app.name}: ${r.ifEmpty { "no sound" }}"); continue }
             if (s.live || works(s)) return s
-            why = "YouTube does not hand out this video right now"
-        } catch (e: Net.Failed) { why = "YouTube does not answer right now (${e.code})" }
+            why = "YouTube does not hand out this video right now"; tell("${app.name}: refused")
+        } catch (e: Net.Failed) { why = "YouTube does not answer right now (${e.code})"; tell("${app.name}: ${e.code}") }
         throw IOException(why)
     }
 

@@ -91,7 +91,11 @@ object Pixels {
     fun blank(name: String): IntArray {
         val seed = name.fold(7) { a, c -> a * 31 + c.code }
         val h = ((seed ushr 3) % 360).toDouble()
-        val ground = oklch(.26, .07, h); val dim = oklch(.34, .09, h); val mark = oklch(.8, .14, h + 40)
+        return logo(oklch(.26, .07, h), oklch(.34, .09, h), oklch(.8, .14, h + 40), seed)
+    }
+
+    /** tntron's own mark in three colours, for when nothing plays. */
+    fun logo(ground: Int, dim: Int, mark: Int, seed: Int = 7): IntArray {
         return IntArray(N * N) { i ->
             val x = i % N; val y = i / N
             // The mark's triangle, 10 wide and 12 high, falling apart to the left.

@@ -473,7 +473,7 @@ if tntron.platform == "android" then
 end
 ```
 
-To put your own extension on a phone, zip its folder (or export it as a `.tnt` file on the PC) copy the file to the phone, and choose it with the **+** in **Setup -> Extensions**. Extensions that only bring looks work at once, others wait for their switch, next to a list of what they may do.
+To put your own extension on a phone, zip its folder (or export it as a `.tnt` file on the PC), copy the file to the phone, and choose it with the **+** in **Setup -> Extensions**. Extensions that only bring looks work at once, others wait for their switch, next to a list of what they may do.
 
 What is different there:
 

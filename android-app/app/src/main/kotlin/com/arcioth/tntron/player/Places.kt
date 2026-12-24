@@ -1,6 +1,7 @@
 package com.arcioth.tntron.player
 
 import android.net.Uri
+import android.util.Log
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 import com.arcioth.tntron.core.Song
@@ -20,6 +21,8 @@ class Places : ResolvingDataSource.Resolver {
     /** Where a song of the PC can be fetched from, or null without a link that can carry it. */
     @Volatile var pc: (String) -> String? = { null }
     private val found = ConcurrentHashMap<String, Youtube.Stream>()
+
+    init { Youtube.tell = { Log.w("tntron", "YouTube, $it") } }
 
     override fun resolveDataSpec(d: DataSpec): DataSpec {
         val u = d.uri; if (u.scheme != "tntron") return d

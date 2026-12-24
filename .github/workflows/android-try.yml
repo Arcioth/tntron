@@ -67,6 +67,13 @@ jobs:
           path: try
           retention-days: 1
 
+  youtube:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 android-app/try/youtube.py
+
   phone:
     needs: build
     runs-on: ubuntu-latest

@@ -337,9 +337,11 @@ def ext():
     check("an extension changes the speed", ok, session()["raw"][:300]); shot("speed-125")
     scroll_to("Normal"); tap("Normal"); check("and sets it back", until(lambda: "speed=1.0" in session()["raw"], 6))
     media("play", 1)
-    open_from("Setup", "Visualizer+"); time.sleep(2); shot("scene-flame")
+    # A screen that never stands still cannot be read, so the music rests while the script looks for things.
+    media("pause", 1); open_from("Setup", "Visualizer+"); media("play", 2); shot("scene-flame")
     for scene in ("Snow", "Runner", "Circle", "Bars"):
-        tap(scene); time.sleep(1.5); shot("scene-" + scene.lower())
+        media("pause", 1); tap(scene); media("play", 2); shot("scene-" + scene.lower())
+    media("pause", 1)
     open_from("Setup", "Playlists"); time.sleep(1); typing("Road trip", "Playlist folder name..."); tap("Create"); time.sleep(1.5); shot("playlists")
     check("a new playlist is there", there("Road trip"))
     tap("Road trip (0)", need=False); time.sleep(1); tap("Add Current Track"); time.sleep(4); shot("playlist-with-song")

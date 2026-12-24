@@ -63,6 +63,10 @@ fun cover(song: Song?, big: Boolean = false): Cover? {
     return ready ?: shown.value
 }
 
+/** tntron's mark in the colours of the theme, where a cover would be if something played. */
+@Composable
+fun idleCover(): Cover { val i = ink; return remember(i) { coverOf("", null, Pixels.logo(i.key.toArgb(), i.line.toArgb(), i.accent.toArgb())) } }
+
 fun DrawScope.fill(img: ImageBitmap, to: Rect = Rect(Offset.Zero, size), sharp: Boolean = false, alpha: Float = 1f, zoom: Float = 1f) {
     // Crop to the middle, like every cover.
     val k = max(to.width / img.width, to.height / img.height) * zoom

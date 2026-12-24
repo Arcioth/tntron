@@ -159,14 +159,14 @@ private fun Dissolve(b: Block, m: Modifier) {
     val c = cover(n.song)
     val t = ticking(8); val mv = moving()
     val held = rememberHeld()
-    val empty = remember { Pixels.blank("tntron") }
+    val idle = idleCover()
     val cols = Pixels.N
     Canvas(m.fillMaxWidth().clipToBounds().rub("Song position", { n.share(a.clock()) }, double = { x.like() }, move = { held.value = it }, done = { x.seek((it * n.lengthMs).toLong()); held.value = null })) {
         val sq = size.width / cols
         val rows = ceil(size.height / sq - .02f).toInt().coerceAtLeast(6)
         val top = size.height - rows * sq
         val beat = if (a.moving != "off" && n.playing) { mv.value; n.beat * if (a.moving == "soft") .4f else 1f } else 0f
-        val px = c?.pixels ?: empty
+        val px = (c ?: idle).pixels
         val still = b.has("dissolve") && !b.b("dissolve", true)
         Pixels.dissolve(rows, if (still) -1f else held.value ?: n.share(t.value), beat) { col, row, src, alpha -> drawRect(Color(px[src]), Offset(col * sq, top + row * sq), Size(sq + .6f, sq + .6f), alpha) }
     }
@@ -175,7 +175,7 @@ private fun Dissolve(b: Block, m: Modifier) {
 @Composable
 private fun CoverBlock(b: Block, m: Modifier) {
     val a = app; val n = a.now
-    val c = cover(n.song, true)
+    val c = if (n.song == null) idleCover() else cover(n.song, true)
     if (a.showLyrics && b.b("lyrics", true)) {
         // On a card the words take exactly the place of the cover.
         if (b.s("style") == "card") BoxWithConstraints(m.inside(b), Alignment.Center) { Words(b, Modifier.size(minOf(maxWidth, maxHeight)), true, 4) } else LyricsBlock(b, m)
@@ -201,7 +201,7 @@ private fun CoverBlock(b: Block, m: Modifier) {
 @Composable
 private fun Backdrop(b: Block, m: Modifier) {
     val a = app; val i = ink
-    val c = cover(a.now.song, true)
+    val c = if (a.now.song == null) idleCover() else cover(a.now.song, true)
     val mv = moving()
     val share = b.f("share", .62f)
     // The words stand on the cover, so it steps back while they are shown.

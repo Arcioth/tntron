@@ -44,7 +44,7 @@ class PhonePlayer(private val context: Context, private val hub: Hub) : Player.L
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
             ear.Clocked(DefaultAudioSink.Builder(context).setAudioProcessorChain(ear.Chain()).build())
     })
-        .setMediaSourceFactory(DefaultMediaSourceFactory(ResolvingDataSource.Factory(DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(12_000).setReadTimeoutMs(15_000)), hub.places)))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(ResolvingDataSource.Factory(InParts.Factory(DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(12_000).setReadTimeoutMs(15_000))), hub.places)))
         .setAudioAttributes(sounds(true), true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
