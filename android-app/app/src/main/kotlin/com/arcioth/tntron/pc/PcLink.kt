@@ -360,9 +360,11 @@ class PcLink(private val hub: Hub) : LinkHub.Listener {
     private fun folders() {
         cmd("get_library", "limit" to 1) { r ->
             val l = r?.optJSONObject("library") ?: return@cmd; val a = l.optJSONArray("folders") ?: return@cmd
-            val all = (0 until a.length()).map { val o = a.getJSONObject(it); Folder(o.str("path"), o.str("name"), count = o.optInt("track_count"), source = Source.PC) }.filter { it.count > 0 }
+            // The songs come when a folder is opened; until then the PC names one that lends it its picture.
+            fun face(o: JSONObject, dir: String) = o.str("face").takeIf { it.isNotEmpty() }?.let { Song(it, "", folder = dir, source = Source.PC) }
+            val all = (0 until a.length()).map { val o = a.getJSONObject(it); val p = o.str("path"); Folder(p, o.str("name"), count = o.optInt("track_count"), source = Source.PC, face = face(o, p)) }.filter { it.count > 0 }
             // Songs that lie in the music folder itself have no folder of their own.
-            val loose = l.str("root").takeIf { l.optInt("loose") > 0 }?.let { listOf(Folder(it, it.substringAfterLast('/'), count = l.optInt("loose"), source = Source.PC)) } ?: emptyList()
+            val loose = l.str("root").takeIf { l.optInt("loose") > 0 }?.let { listOf(Folder(it, it.substringAfterLast('/'), count = l.optInt("loose"), source = Source.PC, face = face(l, it))) } ?: emptyList()
             link.folders = link.folders.filter { it.id == LIKED } + all + loose
         }
         if ("favorites" in can) favourites(0)

@@ -581,7 +581,7 @@ def pc():
     if not (tap(name, need=False) or tap(name.split(".")[0], part=True, need=False)):
         check("the PC is in the list", False, words()); return
     sh("input keyevent BACK"); time.sleep(2); shot("pc-song")
-    page("Folders"); time.sleep(1.5); shot("pc-folders"); check("the PC's folders are listed", there("Night drive"), words())
+    page("Folders"); time.sleep(3); shot("pc-folders"); check("the PC's folders are listed", there("Night drive"), words())
     tap("Night drive", part=True); time.sleep(2); shot("pc-folder"); tap("Low Orbit", part=True)
     check("a song plays on the PC", until(lambda: "Low Orbit Playing" in pc_now(), 8), pc_now())
     page("Song"); time.sleep(2); shot("pc-plays")
