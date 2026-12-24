@@ -32,8 +32,8 @@ fun paletteNow(a: AppState, skin: Skin, night: Boolean): Palette {
     return remember(skin.tone, theme, own, light, if (skin.tone == "stage") tint else null) { Palettes.of(skin.tone, theme, theme?.tint ?: own ?: Themes.openify.tint, light, tint) }
 }
 
-/** Whether the top of a picture is so bright that the clock on it has to be dark. */
-private fun brightTop(c: Cover): Boolean { val n = Pixels.N * 3; var sum = 0.0; for (k in 0 until n) sum += luminance(c.pixels[k]); return sum / n > .36 }
+/** Whether some lines of a picture are so bright that Android's own signs on them have to be dark. */
+internal fun bright(c: Cover, lines: IntRange = 0..2): Boolean { val n = Pixels.N; var sum = 0.0; for (y in lines) for (x in 0 until n) sum += luminance(c.pixels[y * n + x]); return sum / (n * lines.count()) > .36 }
 
 /**
  * The whole app. The state is filled by the phone's side, the design says what it looks like.
@@ -54,8 +54,9 @@ fun App(state: AppState, actions: Actions, edges: Edges = Edges(), night: Boolea
                 // Pixel leaves the ground free up there; only single squares fly past the clock.
                 val behind = if (layout.page(state.page)?.edge == true && skin.family != "pixel") cover(state.now.song) else null
                 // The Cover design darkens its picture there.
-                val top = if (behind == null) bright else if (skin.tone == "stage") bright else brightTop(behind)
-                LaunchedEffect(top, bright) { bars(top, bright) }
+                val top = if (behind == null) bright else if (skin.tone == "stage") bright else bright(behind)
+                val low = state.low?.bright ?: bright
+                LaunchedEffect(top, low) { bars(top, low) }
                 val page: @Composable (Modifier) -> Unit = { m ->
                     Box(m) {
                         val id = state.page

@@ -2,8 +2,12 @@ package com.arcioth.tntron.player
 
 import android.net.Uri
 import android.util.Log
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.arcioth.tntron.core.Song
 import com.arcioth.tntron.core.Source
 import com.arcioth.tntron.core.Youtube
@@ -13,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Knows where the sound of a song really is. Asked at the last moment, because web addresses run out. */
 class Places : ResolvingDataSource.Resolver {
-    /** A reason the person can understand. */
-    class Refused(why: String) : IOException(why)
+    /** A reason the person can understand. When it is [final], asking again right away changes nothing. */
+    class Refused(why: String, val final: Boolean = true) : IOException(why)
 
     /** Files that were saved on this phone, by the web address they came from. */
     val saved = ConcurrentHashMap<String, String>()
@@ -34,15 +38,24 @@ class Places : ResolvingDataSource.Resolver {
                 found[id] = s
                 d.withUri(Uri.parse(s.url)).withAdditionalHeaders(mapOf("User-Agent" to s.agent))
             }
-            "pc" -> d.withUri(Uri.parse(pc(id) ?: throw Refused("Your PC is not reachable over Wi-Fi or USB right now")))
+            "pc" -> d.withUri(Uri.parse(pc(id) ?: throw Refused("Your PC is not reachable over Wi-Fi or USB right now", final = false)))
             else -> d.withUri(Uri.parse(id))
         }
     }
 
-    /** Asked for again when an address stopped working. */
+    /** The next time, the address of this song is asked for again. */
     fun forget(id: String) { found.remove(id) }
+    /** An address stopped working. YouTube's count for one network only, so this happens on the way from Wi-Fi to mobile data. */
+    fun dead(address: Uri) { val a = address.toString(); found.entries.removeIf { it.value.url == a } }
+
+    /** Tries again after a break in the connection, but not when the answer was no. */
+    class Patience : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(i: LoadErrorHandlingPolicy.LoadErrorInfo): Long = if (refusal(i.exception)?.final == true) C.TIME_UNSET else super.getRetryDelayMsFor(i)
+    }
 
     companion object {
+        fun refusal(e: Throwable): Refused? = generateSequence(e) { it.cause }.filterIsInstance<Refused>().firstOrNull()
+
         fun uri(s: Song): Uri = when (s.source) {
             Source.PHONE -> Uri.parse(s.id)
             Source.PC -> build("pc", s.id)

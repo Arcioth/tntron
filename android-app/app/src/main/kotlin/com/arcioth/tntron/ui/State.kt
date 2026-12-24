@@ -101,6 +101,9 @@ data class SearchState(val query: String = "", val busy: Boolean = false, val so
 
 /** Everything the screens show. The app fills it; the screens only read it and call [Actions]. */
 @Stable
+/** Says that something bright or dark lies behind the bottom of the screen, where the design has no plain ground. */
+class Low(val bright: Boolean)
+
 class AppState {
     /** Milliseconds that only ever go up; every position is worked out from it. */
     var clock: () -> Long = { System.nanoTime() / 1_000_000 }
@@ -115,6 +118,7 @@ class AppState {
     var tablet by mutableStateOf(false)
     /** There is room for the tablet side of a design. */
     var wide by mutableStateOf(false)
+    var low by mutableStateOf<Low?>(null)
     var folders by mutableStateOf<List<Folder>>(emptyList())
     var songs by mutableStateOf<List<Song>>(emptyList())
     var liked by mutableStateOf<Set<String>>(emptySet())

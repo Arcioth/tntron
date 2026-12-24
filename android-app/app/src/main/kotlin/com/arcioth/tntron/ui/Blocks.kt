@@ -375,8 +375,9 @@ private fun Nav(b: Block, m: Modifier) {
         return
     }
     when (s.family) {
-        "pixel" -> Row(m.fillMaxWidth().background(i.ground).padding(top = 3.dp)) {
-            for (p in pages) Column(Modifier.weight(1f).height(62.dp + e.bottom).background(if (p.id == here) i.text else i.ground).tap(on = p.id == here) { a.go(p.id) }.padding(bottom = if (e.bottom < 30.dp) e.bottom / 2 else e.bottom), Arrangement.spacedBy(7.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        "pixel" -> Row(m.fillMaxWidth().background(i.ground).padding(top = 3.dp, bottom = if (e.keys) e.bottom else 0.dp)) {
+            val more = if (e.keys) 0.dp else e.bottom
+            for (p in pages) Column(Modifier.weight(1f).height(62.dp + more).background(if (p.id == here) i.text else i.ground).tap(on = p.id == here) { a.go(p.id) }.padding(bottom = more / 2), Arrangement.spacedBy(7.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 val c = if (p.id == here) i.ground else i.muted
                 Icon(p.icon, c); Say(p.label, 20f, color = c, lh = 1f)
             }

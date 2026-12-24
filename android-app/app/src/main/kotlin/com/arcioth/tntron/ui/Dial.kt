@@ -141,6 +141,16 @@ fun Dial(mode0: String, modifier: Modifier = Modifier) {
     }
     val shown = when (mode) { "folders" -> cover(list.getOrNull(at)?.folder?.let { a.face(it) }, true); else -> cover(n.song, true) }
 
+    // Android's own keys lie on the disc.
+    val e = LocalEdges.current
+    val low = when {
+        // Dark keys would get lost between the rings.
+        mode == "sound" -> ink.p.light
+        mode == "settings" || shown == null -> luminance(i.text.toInt()) > .3
+        else -> bright(shown, Pixels.N * 78 / 100..Pixels.N * 90 / 100)
+    }
+    DisposableEffect(low) { val me = Low(low); a.low = me; onDispose { if (a.low === me) a.low = null } }
+
     BoxWithConstraints(modifier.semantics { contentDescription = when (mode) { "song" -> "Disc, turn to move through the song"; "sound" -> "Disc, turn to change ${list[at].name}"; else -> "Disc, turn to go through the list" } }) {
         val u = min(maxWidth.value / 360f, maxHeight.value / 458f)
         val k: Dp = u.dp
@@ -236,7 +246,7 @@ fun Dial(mode0: String, modifier: Modifier = Modifier) {
             }
         }
         // The pill at the bottom: where it plays, the sound preset, or the way back to the song.
-        Box(Modifier.offset(ox, k * 388f).width(k * 360f), Alignment.TopCenter) {
+        Box(Modifier.offset(ox, minOf(k * 388f, maxHeight - e.bottom - 56.dp).takeIf { e.keys } ?: (k * 388f)).width(k * 360f), Alignment.TopCenter) {
             val inv = mode == "device" || mode == "song" && a.device == Device.PC
             val go: () -> Unit = when (mode) { "song" -> { { a.sheet = "device" } }; "device" -> { { a.sheet = "" } }; "sound" -> { { a.go("presets") } }; else -> { { a.go("now") } } }
             Row(Modifier.height(48.dp).clip(CircleShape).background(if (inv) i.text else i.ground).tap(onClick = go).padding(start = 15.dp, end = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

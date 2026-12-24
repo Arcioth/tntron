@@ -44,7 +44,7 @@ class PhonePlayer(private val context: Context, private val hub: Hub) : Player.L
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
             ear.Clocked(DefaultAudioSink.Builder(context).setAudioProcessorChain(ear.Chain()).build())
     })
-        .setMediaSourceFactory(DefaultMediaSourceFactory(ResolvingDataSource.Factory(InParts.Factory(DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(12_000).setReadTimeoutMs(15_000))), hub.places)))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(ResolvingDataSource.Factory(InParts.Factory(DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(12_000).setReadTimeoutMs(15_000)), hub.places::dead), hub.places)).setLoadErrorHandlingPolicy(Places.Patience()))
         .setAudioAttributes(sounds(true), true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -203,10 +203,18 @@ class PhonePlayer(private val context: Context, private val hub: Hub) : Player.L
         }
     }
 
+    /** Which song from the web was picked up again, and when. */
+    private var again = "" to -60_000L
+
     override fun onPlayerError(e: PlaybackException) {
-        val s = song
-        val why = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<Places.Refused>().firstOrNull()?.message
-        now.error = why ?: when (e.errorCode) {
+        val s = song; val no = Places.refusal(e)
+        // A live stream that was paused for long goes on with what is live now.
+        if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { exo.seekToDefaultPosition(); exo.prepare(); return }
+        // Between two networks the connection breaks. Once the buffer is used up, a second try usually finds the new one.
+        if (s != null && s.source != Source.PHONE && e.errorCode in 2000..3999 && no?.final != true && (again.first != s.id || clock - again.second > 60_000)) {
+            again = s.id to clock; hub.places.forget(s.id); exo.prepare(); return
+        }
+        now.error = no?.message ?: when (e.errorCode) {
             PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND, PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "The file is not there any more"
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "No connection to where this song comes from"
             else -> "This phone cannot play this kind of file"

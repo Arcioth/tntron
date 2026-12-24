@@ -111,7 +111,10 @@ val LocalInk = compositionLocalOf<Ink> { error("no colours") }
 val LocalApp = staticCompositionLocalOf<AppState> { error("no state") }
 val LocalActs = staticCompositionLocalOf<Actions> { error("no actions") }
 /** Parts of the screen that belong to the system: status bar, gesture bar, cut-outs. */
-data class Edges(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val left: Dp = 0.dp, val right: Dp = 0.dp)
+data class Edges(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val left: Dp = 0.dp, val right: Dp = 0.dp) {
+    /** Android has its three keys at the bottom, which need a calm ground, and not just the thin line for swiping. */
+    val keys get() = bottom >= 30.dp
+}
 val LocalEdges = compositionLocalOf { Edges() }
 
 val skin: Skin @Composable @ReadOnlyComposable get() = LocalSkin.current

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import com.arcioth.tntron.player.InParts
 import org.junit.Assert.*
@@ -19,11 +20,13 @@ import java.io.IOException
 class InPartsTest {
     private val sound = ByteArray(2500) { (it * 7).toByte() }
 
-    /** A server that notes what it is asked for, and hangs up after [breaks] bytes. */
-    private inner class Server(val breaks: Int = Int.MAX_VALUE) : DataSource {
+    /** A server that notes what it is asked for, hangs up after [breaks] bytes and refuses everything from [no] on. */
+    private inner class Server(val breaks: Int = Int.MAX_VALUE, val no: Long = Long.MAX_VALUE) : DataSource {
         val asked = ArrayList<String>(); private var at = 0; private var end = 0; private var given = 0; private var isOpen = false
         override fun open(d: DataSpec): Long {
-            check(!isOpen) { "the part before is still open" }; isOpen = true
+            check(!isOpen) { "the part before is still open" }
+            if (d.position >= no) throw HttpDataSource.InvalidResponseCodeException(403, "Forbidden", null, emptyMap(), d, ByteArray(0))
+            isOpen = true
             asked += "${d.position}+${if (d.length == C.LENGTH_UNSET.toLong()) "all" else d.length}"
             at = d.position.toInt(); end = if (d.length == C.LENGTH_UNSET.toLong()) sound.size else at + d.length.toInt(); return (end - at).toLong()
         }
@@ -52,6 +55,12 @@ class InPartsTest {
         val web = Server(); val s = InParts(web, 1000)
         assertEquals(2500, s.open(DataSpec(Uri.parse("https://example.org/show.mp3?clen=9")))); assertArrayEquals(sound, all(s)); s.close()
         assertEquals(listOf("0+all"), web.asked)
+    }
+
+    @Test fun anAddressThatStopsWorkingIsReported() {
+        val dead = ArrayList<Uri>(); val s = InParts(Server(no = 1000), 1000) { dead += it }; s.open(DataSpec(video))
+        assertThrows(IOException::class.java) { all(s) }
+        assertEquals(listOf(video), dead)
     }
 
     @Test fun aBrokenConnectionIsNoEnd() {

@@ -268,7 +268,7 @@ def start():
     page("Folders"); shot("asks-first")
     if tap("Allow"):
         time.sleep(1.5); shot("android-asks")
-        tap("Allow", need=False)
+        tap("Allow", need=False) or tap("ALLOW", need=False)
         time.sleep(3)
     for p in ("READ_MEDIA_AUDIO", "POST_NOTIFICATIONS") if SDK >= 33 else ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
         sh(f"pm grant {PKG} android.permission.{p}")
@@ -309,6 +309,8 @@ def pages():
 
 @part
 def designs():
+    # Many phones have three keys at the bottom instead of the line for swiping, Samsung's even by default.
+    sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"); time.sleep(4); launch()
     setup = "Setup"
     for d in ("Disc", "Android", "Panels", "Cover", "Pixel"):
         if d == "Android":  # Disc has its settings on a wheel

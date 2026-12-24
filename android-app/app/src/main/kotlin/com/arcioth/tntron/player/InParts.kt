@@ -1,17 +1,19 @@
 package com.arcioth.tntron.player
 
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import com.arcioth.tntron.core.Youtube
 import java.io.EOFException
 
 /** Fetches the sound of videos part by part, see [Youtube.PART]. */
 @UnstableApi
-class InParts(private val from: DataSource, private val step: Long = Youtube.PART) : DataSource by from {
+class InParts(private val from: DataSource, private val step: Long = Youtube.PART, private val dead: (Uri) -> Unit = {}) : DataSource by from {
     private var whole: DataSpec? = null
     private var at = 0L
     private var end = 0L
@@ -26,7 +28,11 @@ class InParts(private val from: DataSource, private val step: Long = Youtube.PAR
         return end - at
     }
 
-    private fun part(d: DataSpec) { partEnd = minOf(end, at + step); from.open(d.buildUpon().setPosition(at).setLength(partEnd - at).build()) }
+    private fun part(d: DataSpec) {
+        partEnd = minOf(end, at + step)
+        try { from.open(d.buildUpon().setPosition(at).setLength(partEnd - at).build()) }
+        catch (e: HttpDataSource.InvalidResponseCodeException) { if (e.responseCode in 400..499) dead(d.uri); throw e }
+    }
 
     override fun read(b: ByteArray, offset: Int, length: Int): Int {
         val d = whole ?: return from.read(b, offset, length)
@@ -38,5 +44,5 @@ class InParts(private val from: DataSource, private val step: Long = Youtube.PAR
         at += n; return n
     }
 
-    class Factory(private val from: DataSource.Factory) : DataSource.Factory { override fun createDataSource() = InParts(from.createDataSource()) }
+    class Factory(private val from: DataSource.Factory, private val dead: (Uri) -> Unit) : DataSource.Factory { override fun createDataSource() = InParts(from.createDataSource(), dead = dead) }
 }
