@@ -36,7 +36,6 @@ cp "$ROOT_DIR/LICENSE" "$STAGE_DIR/LICENSE"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/README.md"
 cp -r "$ROOT_DIR/docs/." "$STAGE_DIR/docs/" 2>/dev/null || true
 cp -r "$ROOT_DIR/extensions/." "$STAGE_DIR/extensions/"
-cp "$ROOT_DIR/scripts/older-extensions.sha256" "$STAGE_DIR/share/"
 cp "$ROOT_DIR/assets/tntron.desktop" "$STAGE_DIR/share/applications/tntron.desktop"
 cp -r "$ROOT_DIR/assets/icons/hicolor" "$STAGE_DIR/share/icons/"
 cp "$ROOT_DIR/assets/icons/tntron-logo.svg" "$STAGE_DIR/share/tntron-logo.svg"
@@ -71,26 +70,8 @@ if [ -d "$HERE/gifs" ]; then
   cp -rn "$HERE/gifs/." "$DATA_DIR/gifs/" 2>/dev/null || cp -r "$HERE/gifs/." "$DATA_DIR/gifs/"
 fi
 
-# Extensions that you have changed stay as they are. The others are renewed: a list of what came with
-# this version and the ones before tells them apart.
-EXT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tntron/extensions"
-CAME_WITH="$DATA_DIR/extensions.sha256"
-sum_of() { cat "$1/manifest.json" "$1/main.lua" 2>/dev/null | sha256sum | cut -d' ' -f1; }
 if [ -d "$HERE/extensions" ]; then
-  mkdir -p "$EXT_DIR"
-  touch "$CAME_WITH"
-  for SRC in "$HERE"/extensions/*/; do
-    SRC="${SRC%/}"
-    DST="$EXT_DIR/$(basename "$SRC")"
-    if [ -L "$DST" ]; then continue; fi
-    if [ -d "$DST" ] && ! grep -q "$(sum_of "$DST")" "$CAME_WITH" "$HERE/share/older-extensions.sha256"; then
-      [ "$(sum_of "$DST")" = "$(sum_of "$SRC")" ] || echo "Kept your own version of the extension $(basename "$SRC")"
-      continue
-    fi
-    mkdir -p "$DST"
-    cp -r "$SRC/." "$DST/"
-  done
-  for SRC in "$HERE"/extensions/*/; do echo "$(sum_of "${SRC%/}")  $(basename "$SRC")"; done > "$CAME_WITH"
+  cp -rn "$HERE/extensions/." "${XDG_CONFIG_HOME:-$HOME/.config}/tntron/extensions/" 2>/dev/null || true
 fi
 
 if command -v update-desktop-database >/dev/null 2>&1; then

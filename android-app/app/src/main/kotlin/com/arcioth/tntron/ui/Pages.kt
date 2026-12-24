@@ -35,6 +35,7 @@ fun FunctionPage(id: String) {
         id.startsWith("podcast:") -> PodcastPage(id.drop(8))
         id.startsWith("ext:") -> a.extTabs.firstOrNull { "ext:${it.ext}/${it.id}" == id }?.let { ExtPage(it) } ?: Page("Extension") { item { Note("This extension is switched off.") } }
         id.startsWith("extset:") -> ExtSettings(id.drop(7))
+        id.startsWith("licence:") -> LicencePage(id.drop(8).toIntOrNull() ?: 0)
         else -> when (id) {
             "search" -> SearchPage(); "queue" -> QueuePage(); "lyrics" -> LyricsPage(); "presets" -> PresetsPage(); "outputs" -> OutputsPage(); "link" -> LinkPage()
             "youtube" -> YoutubePage(); "podcasts" -> PodcastsPage(); "stats" -> StatsPage(); "stream" -> StreamPage(); "extensions" -> ExtensionsPage()
@@ -176,7 +177,7 @@ private fun LinkPage() {
             item { Keys(2, 2) { k, w -> if (k == 0) Key("swap", "Hand over", w, note = "Continue there", enabled = l.connected) { x.handOff() } else Key("trash", "Forget", w, note = "Link another PC") { x.forgetPc() } } }
         } else item { Note("Open tntron on your PC. It shows up here by itself when both are on the same Wi-Fi.") }
         item { Label("On your Wi-Fi") }
-        if (l.found.isEmpty()) item { Note(if (l.searching) "Looking for PCs with tntron." else "No PC with tntron answered.") }
+        if (l.found.isEmpty()) item { Note(if (l.searching) "Looking for PCs with tntron." else "No PC with tntron answered. If it is open there, the PC's firewall may be closed for it: tntron needs port 26263, TCP and UDP.") }
         items(l.found.size) { k -> val p = l.found[k]; Line(p.name.ifEmpty { "Desktop PC" }, if (p.needsCode) "Asks for a code the first time" else p.host, icon = "wifi", first = k == 0, last = k == l.found.lastIndex) { x.connect(p) } }
         item { Spacer(Modifier.height(10.dp)); Chips { Chip(if (l.searching) "Looking" else "Look again", icon = "refresh") { x.findPcs() } } }
         item { Label("By Bluetooth") }
@@ -319,7 +320,7 @@ private fun ExtensionsPage() {
         val mine = a.extensions.filter { !it.pcOnly }; val pc = a.extensions.filter { it.pcOnly }
         if (mine.isEmpty()) item { Note("This build of tntron has no engine for extensions.") }
         items(mine.size, { mine[it].id }) { k -> val e = mine[k]; val tab = if (e.on) a.extTabs.firstOrNull { it.ext == e.id } else null
-            Line(e.name, e.error.ifEmpty { e.about }, first = k == 0, last = k == mine.lastIndex, height = 76f, end = {
+            Line(e.name, e.error.ifEmpty { a.wrongDesigns[e.id] ?: e.about }, first = k == 0, last = k == mine.lastIndex, height = 76f, end = {
                 if (tab != null) IconKey("gear", "About ${e.name}", bare = true) { a.go("extset:" + e.id) }
                 Toggle(e.on, e.name) { x.extension(e.id, it) }
             }) { a.go(if (tab != null) "ext:${tab.ext}/${tab.id}" else "extset:" + e.id) } }
@@ -339,7 +340,8 @@ private fun ExtSettings(ext: String) {
     Page(e.name) {
         item { Note(e.about) }
         if (!e.pcOnly) item { Line(if (e.on) "On" else "Off", last = false, height = 60f, end = { Toggle(e.on, e.name) { x.extension(e.id, it) } }) }
-        if (e.error.isNotEmpty()) item { Note(e.error, color = ink.text) }
+        val wrong = e.error.ifEmpty { a.wrongDesigns[e.id] ?: "" }
+        if (wrong.isNotEmpty()) item { Note(wrong, color = ink.text) }
         for (t in a.extTabs.filter { it.ext == ext }) item { Line(t.title, icon = t.icon.ifEmpty { "puzzle" }, first = false) { a.go("ext:${t.ext}/${t.id}") } }
         for (p in a.extSettings.filter { it.ext == ext }) { item { Label(p.title) }; widgets(ext, p.widgets) }
         item {
@@ -421,16 +423,17 @@ private fun AboutPage() {
 
 @Composable
 private fun LicencesPage() {
-    val x = acts
-    val list = listOf(
-        Triple("Jersey 10", "The Soft Type Project Authors, SIL Open Font License", "https://github.com/scfried/soft-type-jersey"),
-        Triple("Geist", "Vercel, SIL Open Font License", "https://github.com/vercel/geist-font"),
-        Triple("Google Sans Flex", "Google, SIL Open Font License", "https://fonts.google.com/specimen/Google+Sans+Flex"),
-        Triple("Sofia Sans Extra Condensed", "The Sofia Sans Project Authors, SIL Open Font License", "https://github.com/lettersoup/Sofia-Sans"),
-        Triple("Archivo", "The Archivo Project Authors, SIL Open Font License", "https://github.com/Omnibus-Type/Archivo"),
-        Triple("AndroidX, Compose and Media3", "The Android Open Source Project, Apache License 2.0", "https://github.com/androidx/media"),
-        Triple("RootEncoder", "pedroSG94, Apache License 2.0", "https://github.com/pedroSG94/RootEncoder"),
-        Triple("Lua and mlua", "PUC-Rio and the mlua authors, MIT License", "https://github.com/mlua-rs/mlua"),
-    )
-    Page("Licences") { items(list.size) { k -> Line(list[k].first, list[k].second, first = k == 0, last = k == list.lastIndex, height = 70f) { x.open(list[k].third) } } }
+    val a = app; val x = acts; val list = remember { x.licences().optJSONArray("works") } ?: return
+    Page("Licences") { items(list.length()) { k -> val w = list.getJSONObject(k); Line(w.str("name"), w.str("licence"), first = k == 0, last = k == list.length() - 1, height = 70f) { a.go("licence:$k") } } }
+}
+
+@Composable
+private fun LicencePage(at: Int) {
+    val x = acts; val all = remember { x.licences() }; val w = all.optJSONArray("works")?.optJSONObject(at) ?: return
+    val text = remember { listOf(w.str("copyright")) + (all.optJSONObject("texts")?.str(w.str("text")) ?: "").split("\n\n") }
+    Page(w.str("name")) {
+        item { Line("Where it comes from", w.str("url").removePrefix("https://"), icon = "globe") { x.open(w.str("url")) } }
+        item { Spacer(Modifier.height(10.dp)) }
+        items(text.size) { Note(text[it]) }
+    }
 }

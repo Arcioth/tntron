@@ -93,6 +93,7 @@ class Hub private constructor(val app: Application) : Actions {
         state.showLyrics = store.b("show_lyrics", false); state.lyricsOnline = store.b("lyrics_online", true); state.lyricsLang = store.s("lyrics_lang")
         state.canWallpaper = Build.VERSION.SDK_INT >= 31
         wallpaper(); themes(); lyricsFiles()
+        guard()
         ext.start()
         player.sound(store.sound())
         pc.start(); streaming.start()
@@ -362,6 +363,18 @@ class Hub private constructor(val app: Application) : Actions {
 
     // ------------------------------------------------------------ looks
 
+    /** A design that somebody made can bring the app down each time it is drawn. After that, Pixel is back at the next start. */
+    private fun guard() {
+        store.s("broken").takeIf { it.isNotEmpty() }?.let { store.set("broken", ""); main.post { toast("tntron stopped while $it was on, so here is Pixel") } }
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            state.design?.takeIf { t === Looper.getMainLooper().thread && !it.extension.startsWith("tntron.") }?.let { d ->
+                store.prefs.edit().putString("design", "pixel").putString("broken", d.label).commit()
+            }
+            before?.uncaughtException(t, e)
+        }
+    }
+
     override fun design(slug: String) {
         val d = state.designs.firstOrNull { it.slug == slug } ?: return
         val page = state.page
@@ -381,6 +394,7 @@ class Hub private constructor(val app: Application) : Actions {
     }
 
     override fun importFile() { window?.pickFile() }
+    override fun licences() = org.json.JSONObject(app.assets.open("licences.json").bufferedReader().use { it.readText() })
     override fun addWidget() {
         val m = android.appwidget.AppWidgetManager.getInstance(app)
         val asked = m.isRequestPinAppWidgetSupported && try { m.requestPinAppWidget(android.content.ComponentName(app, com.arcioth.tntron.widget.PlayerWidget::class.java), null, null) } catch (e: IllegalStateException) { false }

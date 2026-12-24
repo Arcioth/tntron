@@ -130,7 +130,7 @@ class Extensions(private val hub: Hub) {
         s.settings?.let { st.extSettings = it }
         s.badges?.let { st.extBadges = it }
         s.themes?.let { themes = it; hub.themes() }
-        s.designs?.let(::designs)
+        s.designs?.let { designs(it); st.wrongDesigns = s.wrong }
     }
 
     private fun designs(all: List<Design>) {

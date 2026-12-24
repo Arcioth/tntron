@@ -55,7 +55,7 @@ class LyricsFinder(private val hub: Hub) {
         if (l.lines.any { it.translated.isNotEmpty() }) now.lyrics = l.copy(lines = l.lines.map { it.copy(translated = "") })
         if (lang.isEmpty()) return
         turning = hub.scope.launch {
-            val t = try { runInterruptible(Dispatchers.IO) { Words.translate(l, lang) } } catch (e: java.io.IOException) { null }
+            val t = try { runInterruptible(Dispatchers.IO) { Words.translate(l, lang) } } catch (e: java.io.IOException) { null } catch (e: org.json.JSONException) { null }
             if (t != null && now.lyrics?.lines?.size == t.lines.size) now.lyrics = t
         }
     }

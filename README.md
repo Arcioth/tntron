@@ -6,10 +6,11 @@
 
 # tntron
 
-**GPU-native music workstation for Linux — built with Rust, `iced 0.14`, headless `mpv`, and a sandboxed Lua 5.4 extension engine.**
+**GPU-native music workstation for Linux — built with Rust, `iced 0.14`, headless `mpv`, and a sandboxed Lua 5.4 extension engine. And a music player for Android that also controls it.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-1db954.svg)](LICENSE)
 [![Built with Rust](https://img.shields.io/badge/Rust-2021-orange.svg)](Cargo.toml)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-1db954.svg)](android-app/README.md)
 [![Nix Flake Ready](https://img.shields.io/badge/Nix-Flake%20%26%20Legacy-5277C3.svg)](flake.nix)
 [![Nightly Builds](https://img.shields.io/badge/Releases-Nightly%20%2B%20GIFs-7c3aed.svg)](https://github.com/Arcioth/tntron/releases)
 
@@ -36,9 +37,12 @@
   - Native `F11` fullscreen toggle and terminal popup visualizer (`tntron-ctl`).
 - **Minecraft Fabric 26.2 Mod & `minecraft-link` Extension**:
   - Full in-game Fabric 26.2 control center (`F8` / `/tntron`), real-time 16-band spectrum & cover art HUD (`F10`), synced karaoke lyrics, DSP/EQ/pitch/A-B loop/sleep timer, library & queue browser, theme & extension switcher, beat-reactive effects, auto-mute MC music, and bidirectional game-reactive rules via the bundled [`minecraft-link`](extensions/minecraft-link) extension (`127.0.0.1:26262` TCP + Unix socket IPC). See [`minecraft-mod/README.md`](minecraft-mod/README.md).
-- **Android Companion App & `android-link` Extension**:
-  - Native Android APK ([`android-app/`](android-app/README.md)) for remote playback control, live 16-band spectrum, cover art, lyrics, DSP/EQ, library/queue browsing, PipeWire PC audio output switching, and 1-tap switching between **PC (`tntron`)** and **Android Reverse Bluetooth (A2DP -> PC speakers)** via the bundled [`android-link`](extensions/android-link) extension (BlueZ AVRCP + PipeWire + LAN/USB TCP bridge on port `26263`).
-  - **Screen streaming from the phone** (RootEncoder): stream the Android screen to YouTube Live (or any RTMP / RTSP / SRT server) with the PC's music mixed into the audio and the now-playing card, synced lyrics, visualizer and reactive effects composited onto the picture inside the app.
+- **tntron for Android** ([`android-app/`](android-app/README.md)):
+  - Plays the music on your phone, with its own look: five designs that are Lua extensions, 12 themes and your `.tnt` files, equaliser, speed, pitch and 8D, synced lyrics with translation, podcasts, YouTube, listening stats, a home-screen widget, Android Auto and a layout for tablets.
+  - **The PC is a tap away**: tap the device name and the same screens control tntron on your PC. Hand a song over at the same second, or play the PC's library on the phone without copying it. It links over Wi-Fi with a code the PC shows once, over Bluetooth, or over USB.
+  - **Runs your Lua extensions** on the same engine as the PC.
+  - **Streams the phone's screen** to YouTube Live or any RTMP / RTSP / SRT server, with the music in the sound and the song, lyrics and visualizer on the picture.
+  - The bundled [`android-link`](extensions/android-link) extension is the PC's side: it shows the code, lists linked phones, and switches between PC and phone sound (BlueZ AVRCP, reverse A2DP, PipeWire outputs).
 
 ---
 
@@ -92,7 +96,7 @@ environment.systemPackages = [ inputs.tntron.packages.${pkgs.system}.default ];
 
 ## Nightly Releases (Includes Pre-Bundled GIFs & Extensions)
 
-Every nightly build ships **ready to run** with `tntron`, `tntron-ctl`, all bundled extensions, desktop icons, `.desktop` launcher, the curated **bass-reactive GIF pack** (`gifs/`), and the standalone **Minecraft Fabric 26.2 Mod JAR** (`tntron-fabric-26.2-*.jar`):
+Every nightly build ships **ready to run** with `tntron`, `tntron-ctl`, all bundled extensions, desktop icons, `.desktop` launcher, the curated **bass-reactive GIF pack** (`gifs/`), the standalone **Minecraft Fabric 26.2 Mod JAR** (`tntron-fabric-26.2-*.jar`), and tntron for Android (`tntron-*-android.apk`):
 
 1. Download **`tntron-nightly-linux-x86_64.tar.gz`** from the [Nightly Release Page](https://github.com/Arcioth/tntron/releases/tag/nightly) (or via `gh`):
    ```bash
@@ -102,6 +106,9 @@ Every nightly build ships **ready to run** with `tntron`, `tntron-ctl`, all bund
    ./install.sh
    ```
 2. Run `tntron` directly from your app launcher or terminal (`~/Music` is scanned by default, or pass a folder path: `tntron ~/Music/yt`).
+3. For the phone, download **`tntron-*-android.apk`** there and open it. More in [`android-app/README.md`](android-app/README.md).
+
+An update renews the bundled extensions in `~/.config/tntron/extensions/`, except for those you have changed yourself.
 
 ---
 
@@ -210,6 +217,8 @@ tntron [MUSIC_DIR] [OPTIONS]
 - [`crates/tntron-core`](crates/tntron-core): Jailed music scanner, metadata loader (`lofty`), `mpv` JSON-IPC supervisor, monotonic playback clock, Unix socket IPC, `.tnt` bundle engine, and sandboxed **Lua 5.4 Extension Host**.
 - [`crates/tntron-gui`](crates/tntron-gui): Hardware-accelerated `iced 0.14` workspace, theme/logo engine, button style composer, reactive canvas particles, fonticon loader, and GIF decoder.
 - [`crates/tntron-cli`](crates/tntron-cli): Headless CLI & Waybar IPC controller (`tntron-ctl`).
+- [`crates/tntron-android`](crates/tntron-android): The same extension host as a library for the phone.
+- [`android-app`](android-app/README.md): tntron for Android, in Kotlin with Jetpack Compose and Media3.
 - [`docs/EXTENSION_GUIDE.md`](docs/EXTENSION_GUIDE.md): Complete guide to creating extensions, permissions, Lua APIs, UI composition, `.tnt` presets, and architecture flowcharts.
 
 ---

@@ -175,6 +175,8 @@ class AppState {
     var extTabs by mutableStateOf<List<ExtPanel>>(emptyList())
     var extSettings by mutableStateOf<List<ExtPanel>>(emptyList())
     var extBadges by mutableStateOf<List<ExtBadge>>(emptyList())
+    /** Extensions whose design cannot be drawn, and why. */
+    var wrongDesigns by mutableStateOf<Map<String, String>>(emptyMap())
 
     var youtube by mutableStateOf(SearchState())
     var podcasts by mutableStateOf<List<Podcast>>(emptyList())
@@ -266,6 +268,7 @@ interface Actions {
     fun moving(how: String) {}
     fun importFile() {}
     fun addWidget() {}
+    fun licences(): org.json.JSONObject = org.json.JSONObject()
     fun lyricsMode(on: Boolean) {}
     fun lyricsOnline(on: Boolean) {}
     fun lyricsLang(code: String) {}

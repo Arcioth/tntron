@@ -46,7 +46,7 @@ fun rememberLists(b: Block): Lists {
 @Composable
 private fun Functions(ids: List<String>, b: Block) {
     val list = ids.mapNotNull { fn(it) }
-    val columns = b.i("columns", if (skin.family == "pixel") 3 else 2)
+    val columns = b.i("columns", if (skin.family == "pixel") 3 else 2).coerceIn(1, 12)
     Keys(columns, list.size, Modifier.padding(bottom = if (skin.family == "pixel") 3.dp else 14.dp)) { k, w -> val f = list[k]; Key(f.icon, f.label, w, f.on, note = f.note, height = b.f("tall", 0f), small = columns > 2, onClick = f.run) }
 }
 

@@ -33,6 +33,28 @@ class ExtTest {
         assertEquals("It can control the player, see what plays and use the internet.", abilities(listOf("network", "playback:read", "playback:control")))
     }
 
+    // ------------------------------------------------------------ designs that people make
+
+    private fun design(pages: String, ext: String = "me.mine") = ExtScreen(JSONObject("""{"designs":[{"ext_id":"$ext","spec":{"slug":"disc","label":"Mine","phone":{"pages":[$pages]}}}]}"""))
+    private fun page(id: String, vararg blocks: String) = """{"id":"$id","body":{"type":"column","children":[${blocks.joinToString { "{\"type\":\"$it\"}" }}]}}"""
+
+    @Test fun noDesignLocksAnybodyIn() {
+        val d = design(page("now", "title", "nav")).designs!!.single()
+        assertEquals("the settings are added", listOf("now", "set"), d.phone.pages.map { it.id }); assertTrue(d.phone.page("set")!!.nav); assertTrue(d.tablet.page("set") != null)
+        assertEquals("a copy with the slug of the original does not take its place", "me.mine/disc", d.slug); assertEquals("disc", design(page("now", "nav"), "tntron.design-disc").designs!!.single().slug)
+        // Designs that have their own way to the settings stay as they are.
+        assertEquals(1, design(page("now", "settings")).designs!!.single().phone.pages.size)
+        assertEquals(1, design("""{"id":"now","body":{"type":"column","children":[{"type":"keys","items":["play","setup"]}]}}""").designs!!.single().phone.pages.size)
+        assertEquals(listOf("now", "set"), design(page("now", "title") + "," + page("set", "disc")).designs!!.single().phone.pages.map { it.id })
+    }
+
+    @Test fun aMistakeInADesignIsExplained() {
+        val s = design(page("now", "title")); assertEquals(emptyList<Design>(), s.designs)
+        assertEquals("This design has a mistake: there is no way to the settings: add d.nav{} or a key named 'setup'", s.wrong["me.mine"])
+        assertTrue(design(page("lib", "nav")).wrong["me.mine"]!!.contains("a page with id 'now'"))
+        val b = Block("column", JSONObject("""{"pad":[-4,8]}""")); assertEquals("nothing is narrower than nothing", listOf(0f, 8f, 0f, 8f), b.pad!!.toList())
+    }
+
     // ------------------------------------------------------------ keys side by side
 
     private fun lines(l: List<IntRange>) = l.map { it.first to it.last }

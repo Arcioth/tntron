@@ -23,7 +23,7 @@ class Block(val type: String, private val o: JSONObject) {
 
     /** Left, top, right, bottom; from one number, two (sides, ends) or four. */
     val pad: FloatArray? = when (val p = o.opt("pad")) {
-        is Number -> p.toFloat().let { floatArrayOf(it, it, it, it) }
+        is Number -> p.toFloat().coerceAtLeast(0f).let { floatArrayOf(it, it, it, it) }
         is JSONArray -> if (p.length() == 2) floatArrayOf(p.f(0), p.f(1), p.f(0), p.f(1)) else if (p.length() == 4) FloatArray(4) { p.f(it) } else null
         else -> null
     }
@@ -41,7 +41,7 @@ class Block(val type: String, private val o: JSONObject) {
     }
 
     companion object {
-        private fun JSONArray.f(i: Int) = optDouble(i, 0.0).toFloat()
+        private fun JSONArray.f(i: Int) = optDouble(i, 0.0).toFloat().coerceAtLeast(0f)
         fun JSONArray.blocks(): List<Block> = (0 until length()).mapNotNull { i -> optJSONObject(i)?.let { of(it) } }
         fun of(o: JSONObject): Block? = o.str("type").takeIf { it.isNotEmpty() }?.let { Block(it, o) }
     }
@@ -63,12 +63,18 @@ class Design(val slug: String, val label: String, val about: String, val extensi
     companion object {
         /** Reads what `tntron.designs.register` handed over. Throws with a message a design's author can act on. */
         fun parse(o: JSONObject, extension: String = ""): Design {
-            val slug = o.str("slug").ifEmpty { throw IllegalArgumentException("a design needs a slug") }
+            // A copy that kept the slug of the original is still another design.
+            val slug = o.str("slug").ifEmpty { throw IllegalArgumentException("a design needs a slug") }.let { if (extension.isEmpty() || extension.startsWith("tntron.")) it else "$extension/$it" }
             val skin = o.optJSONObject("skin") ?: JSONObject()
             val family = skin.str("family", "pixel")
             require(family in FAMILIES) { "skin.family '$family' is not one of ${FAMILIES.joinToString()}" }
-            val phone = layout(o.opt("phone"), "phone") ?: throw IllegalArgumentException("a design needs a phone table with pages")
-            require(phone.page("now") != null) { "the phone table needs a page with id 'now'" }
+            val given = layout(o.opt("phone"), "phone") ?: throw IllegalArgumentException("a design needs a phone table with pages")
+            require(given.page("now") != null) { "the phone table needs a page with id 'now'" }
+            // Designs are changed in the settings, so nobody may get stuck in one that has no way there.
+            val phone = if (given.page("set")?.nav == true || given.pages.any { it.body.holds("settings", "setup") }) given else {
+                require(given.pages.any { it.body.holds("nav") }) { "there is no way to the settings: add d.nav{} or a key named 'setup'" }
+                Layout(given.pages + PageSpec("set", "Setup", "gear", false, true, SETUP), given.frame)
+            }
             // A tablet table only has to say what is different from the phone.
             val wide = layout(o.opt("tablet"), "tablet")
             val tablet = if (wide == null) phone else Layout(phone.pages.map { p -> wide.page(p.id) ?: p } + wide.pages.filter { phone.page(it.id) == null }, wide.frame)
@@ -90,6 +96,7 @@ class Design(val slug: String, val label: String, val about: String, val extensi
             return Layout(pages, frame)
         }
 
+        private val SETUP = Block.of(JSONObject("""{"type":"column","children":[{"type":"heading","text":"Setup"},{"type":"scroll","weight":1,"children":[{"type":"functions"},{"type":"settings"}]},{"type":"mini"},{"type":"nav"}]}"""))!!
         val FAMILIES = listOf("pixel", "disc", "soft", "panels", "cover")
     }
 }

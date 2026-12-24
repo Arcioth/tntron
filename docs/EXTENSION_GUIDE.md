@@ -17,6 +17,7 @@ tntron embeds a sandboxed **Lua 5.4** engine inside `tntron-core` (`extensions.r
 8. [Theming, Brand Logo & Style Hooks](#8-theming-brand-logo--style-hooks)
 9. [Events, Async Jobs & `.tnt` Preset Format](#9-events-async-jobs--tnt-preset-format)
 10. [Complete Worked Example Extension](#10-complete-worked-example-extension)
+11. [Extensions and Designs on the Phone](#11-extensions-and-designs-on-the-phone)
 
 ---
 
@@ -123,6 +124,7 @@ Every Lua extension executes inside its own isolated `mlua` Lua 5.4 VM (`Lua::ne
 | `ui:settings` | `tntron.ui.register_settings()`, `set_density()`, `set_layout()`, config setters, `tntron.extensions.set_all()` | Renders settings panel inside **Settings -> Extension Settings** |
 | `ui:topbar` | `tntron.ui.set_topbar_slot()`, `clear_topbar_slot()` | Displays interactive badge in top bar |
 | `ui:player_widget` | `tntron.ui.set_player_widget()`, `clear_player_widget()` | Displays widget pill inside bottom player bar |
+| `designs:register` | `tntron.designs.register()` | Adds a look to tntron on the phone, see [section 11](#11-extensions-and-designs-on-the-phone) |
 | `themes:register` | `tntron.themes.register()`, `tntron.themes.set_active()`, `tntron.ui.set_logo_config()` | Registers custom palettes & customizes the theme brand logo |
 | `storage` | `tntron.storage.get(key, default)`, `tntron.storage.set(key, val)` | Namespaced atomic key-value JSON map inside `state.json` |
 | `notify` | `tntron.ui.toast(msg)`, `tntron.notify.desktop(summary, body)` | In-app toast banners and OS desktop notifications |
@@ -180,9 +182,12 @@ Place your extension at `~/.config/tntron/extensions/<my-extension>/` (tntron au
   "author": "Your Name",
   "main": "main.lua",
   "permissions": ["playback:read", "ui:settings", "storage", "notify"],
+  "platforms": ["pc", "android"],
   "requires": []
 }
 ```
+
+`platforms` is optional. Without it an extension runs on the PC and on the phone.
 
 > [!IMPORTANT]
 > Always set `"api_version": "1.0"` and ensure `id` is globally unique (reverse-domain style such as `yourname.feature-name`).
@@ -455,3 +460,79 @@ end
 ```
 
 Enable **Warm Studio** in **Settings -> Extensions**, switch to **Extension Settings**, and click **Activate Warm Studio Theme**!
+
+---
+
+## 11. Extensions and Designs on the Phone
+
+tntron for Android runs the same Lua engine as the PC. An extension without a `platforms` entry in its manifest is offered on both; one that needs a PC says `"platforms": ["pc"]`, one that only makes sense on a phone `"platforms": ["android"]`.
+
+```lua
+if tntron.platform == "android" then
+    -- "pc" or "android"; older versions for the PC do not have this field
+end
+```
+
+To put your own extension on a phone, zip its folder (or export it as a `.tnt` file on the PC) and open the file in **Setup -> Extensions -> Add from a file**. Extensions that only bring looks work at once, others wait for their switch, next to a list of what they may do.
+
+What is different there:
+
+- `tntron.fs` works in the phone's music folders, and Android asks before a song is deleted.
+- `tntron.net.yt_*` uses the app's own search and downloads.
+- Window, button, icon and transparency settings, the Discord, Minecraft and Bluetooth functions and GIFs belong to the PC. Calls to them do nothing.
+- Pages, settings panels, badges and scenes are drawn in the look of the active design. Rows wrap when they are too wide for the phone.
+
+### Designs
+
+Everything you see in the app comes from a design, and a design is a small extension: `design-pixel`, `design-disc`, `design-android`, `design-panels` and `design-cover` in [`extensions/`](../extensions) are the five that come with it. Copy one, give it another `id` and `slug`, and change it.
+
+```lua
+local d = tntron.design
+
+function on_load()
+    tntron.designs.register{
+        slug = "plain",
+        label = "Plain",
+        about = "A cover, a title and three keys.",
+        skin = { family = "soft", corner = 12 },
+        phone = { pages = {
+            d.page{ id = "now", label = "Song", icon = "play", d.column{
+                d.cover{ shape = "square", weight = 1, pad = { 24, 24, 24, 12 } },
+                d.title{ size = 34, pad = { 24, 0 } },
+                d.seek{ style = "line", pad = { 24, 12 } },
+                d.keys{ columns = 3, tall = 80, "prev", { id = "play", hot = true }, "next" },
+                d.nav{} } },
+            d.page{ id = "lib", label = "Folders", icon = "folder", d.column{
+                d.heading{ text = "Folders", "search" },
+                d.scroll{ weight = 1, d.folders{ style = "tiles" } },
+                d.mini{}, d.nav{} } },
+        } },
+    }
+end
+```
+
+The manifest needs `"permissions": ["designs:register"]` and `"platforms": ["android"]`. Only a page with the id `now` is required; pages that a design leaves out (`lib`, `sound`, `set`) are still there and get a plain form.
+
+**`skin`** sets the look: `family` is `pixel`, `disc`, `soft`, `panels` or `cover`; `corner`, `gap`, `side`, `row`, `song` and `head` are sizes, `display` and `body` typefaces (`pixel`, `text`, `round`, `narrow`, `wide`, `mono`), and `icons = "pixel"` turns icons into pixels. Colours always come from the theme somebody picked.
+
+**`tablet`** is optional. `frame` stays on the screen, and its `d.slot{}` is the place where pages go. Pages that are not listed are taken from `phone`.
+
+**Blocks:**
+
+| Block | What it is |
+|---|---|
+| `column`, `row`, `box` | Hold other blocks. `gap`, `arrange` (`center`, `between`), `align`, `color`, `border`, `radius`, `margin`, `glow`, `safe` |
+| `scroll` | A list that scrolls; `folders`, `songs`, `settings` and `functions` belong in here |
+| `picture` | The cover that falls apart; a finger across it seeks |
+| `cover`, `backdrop` | The cover: `shape` (`square`, `circle`, `wave12`), `radius` |
+| `title`, `text`, `heading`, `lyrics` | Words. `text` knows `{title}`, `{artist}` and `{folder}` |
+| `time`, `seek` | Where the song is. `seek` has `style` = `line`, `squares`, `ticks` or `wave` |
+| `keys`, `buttons`, `chips`, `icon` | Things to press, named by what they do (see below) |
+| `disc`, `above` | The wheel of the Disc design and what stands above it. `mode` = `song`, `folders`, `sound`, `settings` or `auto` |
+| `eq`, `presets`, `slider`, `volume` | Sound. `slider` has `what` = `speed`, `pitch`, `spatial` or `volume` |
+| `folders`, `songs`, `settings`, `functions`, `themes` | Lists. `folders` has `style` = `dots`, `names`, `tiles`, `pairs` or `carousel` |
+| `nav`, `mini`, `device`, `search`, `mark`, `bars`, `space`, `slot` | The bar between pages, the small player, where it plays, and the rest |
+
+Every block takes `width` and `height` (a number or `"60%"`), `weight`, `pad` (one number, two or four) and `when`: `"pc"`, `"phone"`, `"lyrics"`, `"nolyrics"`, `"song"`, `"nosong"`, `"linked"`, `"music"`, `"nomusic"`.
+
+**What keys can do:** `play`, `prev`, `next`, `like`, `shuffle`, `repeat`, `lyrics`, `device`, `sleep`, `loop`, `queue`, `search`, `sound`, `folders`, `setup`, `volume`, `mute`, `outputs`, `link`, `handoff`, `youtube`, `podcasts`, `stats`, `stream`, `extensions`, `design`, `colours`, `close`, and `page:ID` for a page of your own. A key can be a table: `{ id = "play", span = 2, hot = true, label = "Go" }`.

@@ -15,7 +15,9 @@ class ExtScreen(o: JSONObject) {
     val settings: List<ExtPanel>? = o.all("panels") { ExtPanel(it.getString("ext_id"), it.str("id"), it.str("title"), "", it.blocks()) }
     val badges: List<ExtBadge>? = o.all("badges") { ExtBadge(it.getString("ext_id"), it.str("text"), it.word("icon"), it.word("action_id"), it.optBoolean("accent")) }
     val themes: List<Theme>? = o.all("themes") { Tnt.theme(it) }
-    val designs: List<Design>? = o.all("designs") { d -> runCatching { Design.parse(d.getJSONObject("spec"), d.getString("ext_id")) }.getOrNull() }
+    /** Designs that cannot be drawn, with the reason for the person who wrote them. */
+    val wrong = HashMap<String, String>()
+    val designs: List<Design>? = o.all("designs") { d -> try { Design.parse(d.getJSONObject("spec"), d.getString("ext_id")) } catch (e: Exception) { wrong[d.str("ext_id")] = "This design has a mistake: ${e.message}"; null } }
 
     private fun <T : Any> JSONObject.all(k: String, of: (JSONObject) -> T?): List<T>? = optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { of(a.getJSONObject(it)) } }
     private fun JSONObject.word(k: String) = str(k)

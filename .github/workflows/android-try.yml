@@ -102,7 +102,9 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           for i in $(seq 1 150); do grep -q "phone is ready" boot.log && break; sleep 3; done
           tail -5 boot.log; tail -5 phone.log
-          adb push music/. /sdcard/Music/ >/dev/null
+          # The phone's storage can take a little longer than the rest of it.
+          for i in $(seq 1 20); do adb push music/. /sdcard/Music/ >/dev/null 2>&1 && break; sleep 3; done
+          adb shell ls -R /sdcard/Music | grep -c "\\."
           if [ ${{ matrix.api }} -ge 30 ]; then adb shell 'content call --method scan_volume --uri content://media --arg external_primary' >/dev/null
           else adb root; sleep 3; adb shell am broadcast -a android.intent.action.MEDIA_MOUNTED -d file:///sdcard; sleep 5; fi
           adb install -r try/tntron.apk

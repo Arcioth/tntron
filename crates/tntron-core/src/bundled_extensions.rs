@@ -68,16 +68,44 @@ pub const PHONE_DESIGNS: &[BundledExtension] = &[
     ext!("design-cover"),
 ];
 
-/// Seeds missing bundled extension folders into `extensions_dir` without overwriting user edits.
+/// Extensions as earlier versions brought them: a name and the [`sum`] of its two files on each line.
+/// Versions from now on are noted in `.shipped` next to the extensions.
+const OLDER: &str = include_str!("older_extensions.txt");
+
+/// Puts the bundled extensions into `extensions_dir`. Missing ones are added. Ones that are still the way an
+/// earlier version of tntron brought them are renewed, so they fit this version. Whatever somebody has changed
+/// or linked to another place stays as it is.
 pub fn seed_missing_into(extensions_dir: &Path) {
     if std::fs::create_dir_all(extensions_dir).is_err() {
         return;
     }
+    let note = extensions_dir.join(".shipped");
+    let shipped = std::fs::read_to_string(&note).unwrap_or_default();
+    let linked = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_symlink());
+    let mut now = String::new();
     for b in BUNDLED_EXTENSIONS {
-        if !extensions_dir.join(b.slug).exists() {
+        let folder = extensions_dir.join(b.slug);
+        let line = format!("{} {:016x}", b.slug, sum(b.manifest.as_bytes(), b.main_lua.as_bytes()));
+        if !folder.exists() {
             write(extensions_dir, b);
+        } else if !linked(extensions_dir) && !linked(&folder) {
+            let read = |name| std::fs::read(folder.join(name)).unwrap_or_default();
+            let there = format!("{} {:016x}", b.slug, sum(&read("manifest.json"), &read("main.lua")));
+            if there != line && (shipped.lines().chain(OLDER.lines())).any(|known| known == there) {
+                write(extensions_dir, b);
+            }
         }
+        now.push_str(&line);
+        now.push('\n');
     }
+    if now != shipped {
+        let _ = std::fs::write(note, now);
+    }
+}
+
+/// FNV-1a, which is all it takes to tell an untouched file from a changed one.
+fn sum(manifest: &[u8], main_lua: &[u8]) -> u64 {
+    (manifest.iter().chain(main_lua)).fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// Puts the current version of everything bundled into the phone app's own folder. Nobody edits
@@ -95,4 +123,42 @@ fn write(extensions_dir: &Path, b: &BundledExtension) {
     }
     let _ = std::fs::write(folder.join("manifest.json"), b.manifest);
     let _ = std::fs::write(folder.join("main.lua"), b.main_lua);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renews_untouched_extensions_and_keeps_changed_ones() {
+        let dir = std::env::temp_dir().join(format!("tntron_seed_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = |slug: &str| dir.join(slug).join("main.lua");
+        let text = |slug: &str| std::fs::read_to_string(file(slug)).unwrap();
+        let bundled = |slug: &str| BUNDLED_EXTENSIONS.iter().find(|b| b.slug == slug).unwrap().main_lua;
+
+        seed_missing_into(&dir);
+        assert_eq!(text("lyrics"), bundled("lyrics"));
+
+        // As if the last version had brought other files: what it brought is renewed, the rest is not.
+        std::fs::write(file("lyrics"), "-- from the last version").unwrap();
+        std::fs::write(file("equalizer"), "-- my own").unwrap();
+        let manifest = std::fs::read(dir.join("lyrics/manifest.json")).unwrap();
+        std::fs::write(dir.join(".shipped"), format!("lyrics {:016x}\n", sum(&manifest, b"-- from the last version"))).unwrap();
+        seed_missing_into(&dir);
+        assert_eq!(text("lyrics"), bundled("lyrics"));
+        assert_eq!(text("equalizer"), "-- my own");
+
+        // The note now knows this version, and starting again changes nothing.
+        seed_missing_into(&dir);
+        assert_eq!(text("equalizer"), "-- my own");
+        assert!(std::fs::read_to_string(dir.join(".shipped")).unwrap().lines().count() == BUNDLED_EXTENSIONS.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn knows_what_earlier_versions_brought() {
+        assert!(OLDER.lines().filter(|l| l.starts_with("android-link ")).count() >= 2);
+        assert!(OLDER.lines().all(|l| l.split_once(' ').is_some_and(|(_, h)| h.len() == 16)));
+    }
 }
