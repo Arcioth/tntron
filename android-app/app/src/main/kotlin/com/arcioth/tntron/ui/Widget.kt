@@ -52,24 +52,38 @@ class WidgetArt(design: Design, val ink: Palette, private val screen: Density, p
     /** One square of a picture, on whole screen dots so that no lines show between them. */
     private fun DrawScope.square(x: Int, y: Int, u: Float, c: Color, alpha: Float) { val l = (x * u).roundToInt(); val t = (y * u).roundToInt(); drawRect(c, Offset(l.toFloat(), t.toFloat()), Size(((x + 1) * u).roundToInt() - l.toFloat(), ((y + 1) * u).roundToInt() - t.toFloat()), alpha) }
 
-    /** How much wider than high the cover is, with the room around it. */
-    val coverShape: Float get() = when (skin.family) { "pixel" -> 1.2f; "cover" -> 1.25f; else -> 1f }
+    /** How much wider than high the cover is when there is room for all of it. */
+    private val coverShape: Float get() = when (skin.family) { "pixel" -> 1.2f; "cover" -> 1.25f; else -> 1f }
 
-    fun cover(c: Cover, h: Float): ImageBitmap = picture(h * coverShape, h) {
-        val s = size.height
+    /** What goes where: [cover] is the width of the picture, 0 without one, and [room] is what the title gets. */
+    class Plan(val tall: Boolean, val top: Boolean, val cover: Float, val room: Float)
+
+    /** Words and keys come first, the picture takes what they leave. Where it would get too slim it moves to the top, or goes. */
+    fun plan(w: Float, h: Float): Plan {
+        val tall = h >= 116; val rest = if (tall) 150f else KEYS + 12f + 84f
+        val c = minOf(h * coverShape, w - rest); val slim = c < h * .55f
+        return when { tall && slim -> Plan(true, true, w, w - 20f); tall -> Plan(true, false, c, w - c - 24f); else -> (if (slim) 0f else c).let { Plan(false, false, it, w - it - 12f - KEYS) } }
+    }
+
+    /** The cover at the side, [w] wide. When that is less than the whole picture its sides are cut. */
+    fun cover(c: Cover, w: Float, h: Float): ImageBitmap = picture(w, h) {
+        val s = size.height; val cut = w < h * coverShape - .5f
         when (skin.family) {
             // The right side falls apart like the logo.
             "pixel" -> {
-                val n = Pixels.N; val u = s / n; val loose = 8
-                for (y in 0 until n) for (x in 0 until n) {
-                    val e = (x - (n - 1 - loose)).coerceAtLeast(0) / loose.toFloat(); val r = noise(x, y); val col = Color(c.pixels[y * n + x])
-                    if (r < e * .82f) { val far = (noise(y, x) * e * 5.4f).roundToInt(); if (far > 0) square(x + far, y, u, col, (1 - e * .45f) * if (r < e * .3f) .45f else 1f) }
+                val n = Pixels.N; val u = s / n; val loose = if (cut) 5 else 8; val free = if (cut) 3 else 5
+                val m = (size.width / u - free).roundToInt().coerceIn(1, n); val from = (n - m) / 2
+                for (y in 0 until n) for (x in 0 until m) {
+                    val e = (x - (m - 1 - loose)).coerceAtLeast(0) / loose.toFloat(); val r = noise(x, y); val col = Color(c.pixels[y * n + from + x])
+                    if (r < e * .82f) { val far = (noise(y, x) * e * (free + .4f)).roundToInt(); if (far > 0) square(x + far, y, u, col, (1 - e * .45f) * if (r < e * .3f) .45f else 1f) }
                     else square(x, y, u, col, 1f)
                 }
             }
             "cover" -> { fill(c.art ?: c.drawn, Rect(Offset.Zero, size), c.art == null); drawRect(Brush.horizontalGradient(.45f to Color.Transparent, 1f to Color(ink.ground))) }
             else -> {
-                val gap = s * .09f; val box = Rect(gap, gap, s - gap, s - gap); val r = if (skin.family == "disc") box.width / 2 else skin.coverCorner * density
+                // A disc slides out of the edge instead of losing its shape.
+                val gap = s * .09f; val r = if (skin.family == "disc") s / 2 - gap else skin.coverCorner * density
+                val box = if (skin.family == "disc") Rect(size.width - s + gap, gap, size.width - gap, s - gap) else Rect(gap, gap, if (cut) size.width else size.width - gap, s - gap)
                 clipPath(Path().apply { addRoundRect(RoundRect(box, CornerRadius(r))) }) { fill(c.art ?: c.drawn, box, c.art == null) }
                 if (skin.family == "disc") drawCircle(Color(ink.ground), s * .075f, box.center)
             }
@@ -116,4 +130,9 @@ class WidgetArt(design: Design, val ink: Palette, private val screen: Density, p
     }
 
     fun field(hot: Boolean): Int = if (!filled) 0 else if (hot) ink.accent else ink.key
+
+    companion object {
+        /** Both keys in one row with the title, and the room around them. */
+        const val KEYS = 48f * 2 + 8f
+    }
 }

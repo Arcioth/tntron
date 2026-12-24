@@ -297,7 +297,7 @@ class Hub private constructor(val app: Application) : Actions {
         ticks++
         if (ticks % 10 == 0) keepPlace()
         if (counts || ticks % 30 == 0) stats()
-        if (ticks % 60 == 0) saveHistory()
+        if (counts || ticks % 60 == 0) saveHistory()
     }
 
     private fun stats() { scope.launch { state.stats = withContext(Dispatchers.Default) { history.sum(LocalDate.now().toEpochDay()).let { Stats(it.totalMs, it.weekMs, it.plays, it.streak, it.days, it.top.map { (s, n) -> known(s) to n }, it.artists) } } } }

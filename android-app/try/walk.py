@@ -270,7 +270,7 @@ def play():
     for k in range(2):
         media("next", 3.5); c = session(); names.append(c["what"]); check("the next song plays", c["playing"], c["what"]); shot(f"next-{k + 1}")
     check("three different songs came", len(set(names)) == 3, " / ".join(names))
-    sh("cmd statusbar expand-notifications"); time.sleep(2); shot("notification"); sh("cmd statusbar collapse"); time.sleep(1)
+    sh("cmd statusbar expand-notifications"); time.sleep(4); shot("notification"); sh("cmd statusbar collapse"); time.sleep(1)
     media("pause"); check("pause pauses", not session()["playing"])
 
 @part
@@ -309,10 +309,12 @@ def life():
     sh("input keyevent SLEEP"); time.sleep(8); s = session(); check("music goes on with the screen off", s["playing"], f"at {s['at']} ms")
     sh("locksettings set-disabled false"); sh("input keyevent WAKEUP"); time.sleep(0.5); sh("input keyevent SLEEP"); time.sleep(1)
     sh("input keyevent WAKEUP"); time.sleep(2); shot("lock-screen"); sh("wm dismiss-keyguard"); time.sleep(1)
-    before = session()["what"]; media("pause"); sh("input keyevent HOME"); time.sleep(1)
+    # Half of a song has to be heard before the stats count it.
+    until(lambda: session()["at"] > 46_000, 30); before = session()["what"]; media("pause"); sh("input keyevent HOME"); time.sleep(1)
     sh(f"am force-stop {PKG}"); time.sleep(1); launch(); time.sleep(2); shot("after-restart")
     media("play", 3); s = session(); check("it comes back with the same song", s["what"] == before and s["playing"], f"{before} / {s['what']}")
-    media("pause")
+    media("pause"); open_from("Setup", "Stats"); time.sleep(1); shot("stats-heard")
+    check("the stats still know what was heard", there("Most played", 3), words()); sh("input keyevent BACK")
 
 @part
 def tablet():

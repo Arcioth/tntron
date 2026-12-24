@@ -59,6 +59,7 @@ jobs:
           mkdir try; cp target/debug/examples/headless try/
           cp android-app/app/build/outputs/apk/release/*.apk try/tntron.apk; cp android-app/app/build/outputs/apk/androidTest/release/*.apk try/test.apk
           "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs try/tntron.apk | head -3
+          ./android-app/gradlew -p android-app app:dependencies --configuration releaseRuntimeClasspath --no-daemon -q | grep -oE '[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[0-9][^ ]*' | cut -d: -f1,2 | sort -u
 
       - uses: actions/upload-artifact@v4
         with:
