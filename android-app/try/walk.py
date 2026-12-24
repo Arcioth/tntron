@@ -92,7 +92,7 @@ def alive():
 
 def log():
     t = sh("logcat -d -v brief *:W", timeout=60)
-    keep = [l for l in t.splitlines() if re.search(r"AndroidRuntime|tntron|ExoPlayer|MediaSession|MediaCodecAudio|AudioTrack|StrictMode|Compose|ForegroundService|FATAL|ANR in|Not allowed|BackgroundService", l) and "avc:" not in l]
+    keep = [l for l in t.splitlines() if re.search(r"AndroidRuntime|Fatal signal|tntron|ExoPlayer|MediaSession|MediaCodecAudio|AudioTrack|StrictMode|Compose|ForegroundService|FATAL|ANR in|Not allowed|BackgroundService", l) and "avc:" not in l]
     return keep
 
 
@@ -227,6 +227,16 @@ def part(f):
 def launch():
     print(sh(f"am start -W -n {PKG}/.MainActivity").strip().replace("\n", ", "))
     time.sleep(3)
+    clear()
+
+
+def clear():
+    """Virtual phones sometimes lose a program of their own; the message about it would hide the app."""
+    for _ in range(3):
+        hits = [n for n in nodes() if re.search(r"has stopped|keeps stopping|isn.t responding", n["text"]) and "tntron" not in n["text"]]
+        if not hits:
+            return
+        print("the phone says:", hits[0]["text"]); tap("Close app", need=False) or tap("Wait", need=False) or sh("input keyevent BACK"); time.sleep(4)
 
 
 @part
@@ -485,7 +495,8 @@ for p in PARTS:
         front()
 
 keep = log()
-crash = [l for l in keep if "FATAL" in l or "AndroidRuntime" in l]
-check("no crash in the log", not crash)
+# Only what tntron does counts; the system's own programs may have their troubles.
+crash = [l for l in keep if "AndroidRuntime" in l and PKG in l or "ANR in " + PKG in l or "Fatal signal" in l and "tntron" in l]
+check("no crash in the log", not crash, " ".join(crash)[:600])
 print("--- log"); print("\n".join(l[:400] for l in keep[-140:]))
 print(f"--- {len(bad)} wrong: " + "; ".join(bad) if bad else "--- all right")

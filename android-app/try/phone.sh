@@ -11,8 +11,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 yes | "$BIN/sdkmanager" emulator platform-tools "$IMAGE" >/dev/null || true
 echo no | "$BIN/avdmanager" create avd -f -n try -k "$IMAGE" >/dev/null
 C=$ANDROID_AVD_HOME/try.avd/config.ini
-sed -i '/^hw.lcd\|^hw.ramSize\|^disk.dataPartition.size\|^hw.keyboard=/d' "$C"
-printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=3072\ndisk.dataPartition.size=4G\nhw.keyboard=yes\n' "$W" "$H" "$DPI" >> "$C"
+sed -i '/^hw.lcd\|^hw.ramSize\|^disk.dataPartition.size\|^hw.keyboard=\|^hw.mainKeys/d' "$C"
+printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=3072\ndisk.dataPartition.size=4G\nhw.keyboard=yes\nhw.mainKeys=no\n' "$W" "$H" "$DPI" >> "$C"
 nohup "$SDK/emulator/emulator" -avd try -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none > phone.log 2>&1 &
 ADB=$SDK/platform-tools/adb
 timeout 240 "$ADB" wait-for-device

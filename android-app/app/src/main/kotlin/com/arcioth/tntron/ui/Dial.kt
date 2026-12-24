@@ -84,7 +84,7 @@ fun Above(mode0: String, buttons: List<Block.Item>, modifier: Modifier = Modifie
             val words = if (a.showLyrics) lyricLines() else null
             if (words != null) {
                 Say(n.song?.title ?: "", 27f, color = i.muted, weight = skin.light)
-                Fit(words.joinToString("\n") { it.ifEmpty { "\u266A" } }, size * .6f, 26f, Modifier.weight(1f, false).padding(top = 4.dp), lines = 5, lh = .92f, tallest = 170.dp)
+                Fit(words.joinToString("\n") { it.ifEmpty { "\u266A" } }, size * .6f, 26f, Modifier.weight(1f, false).padding(top = 4.dp), lines = 5, lh = .92f, tallest = 170.dp, rest = i.muted)
             } else {
                 Fit(n.song?.title ?: "Nothing playing", size, 34f, Modifier.weight(1f, false), lines = 3, lh = .86f, tight = -.008f, tallest = (size * 1.8f).dp)
                 Row(Modifier.padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) { Say(if (n.song != null) n.song!!.artist else "Pick a folder", 27f, Modifier.weight(1f, false), i.muted, weight = skin.light); Badges(27f) }

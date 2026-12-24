@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.asImageBitmap
@@ -24,6 +25,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /** Finds the picture of a song: inside the file, on the web, or on the PC. */
 class Art(private val c: Context) : Covers {
@@ -61,7 +63,7 @@ class Art(private val c: Context) : Covers {
             Source.PC -> fromPc(song, px)
             else -> if (song.art.isEmpty()) null else web(song.art)?.let { decode(it, px) }
         }
-    } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+    } catch (e: IOException) { null } catch (e: Exception) { Log.w("tntron", "A picture could not be read", e); null } catch (e: OutOfMemoryError) { null }
 
     private fun inFile(uri: Uri, px: Int): Bitmap? {
         // The system keeps small ones ready; for a whole screen the picture in the file is sharper.
@@ -79,7 +81,7 @@ class Art(private val c: Context) : Covers {
         val dir = File(c.cacheDir, "web").apply { mkdirs() }; val f = File(dir, Integer.toHexString(url.hashCode()) + "-" + url.length)
         if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return f.readBytes() }
         val b = Net.get(url)
-        File.createTempFile("w", ".tmp", dir).apply { writeBytes(b); renameTo(f) }
+        File.createTempFile("web", ".tmp", dir).apply { writeBytes(b); renameTo(f) }
         // 40 MB of pictures are plenty; the ones not seen for longest go first.
         val all = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList(); var sum = 0L
         for (x in all) { sum += x.length(); if (sum > 40 shl 20) x.delete() }

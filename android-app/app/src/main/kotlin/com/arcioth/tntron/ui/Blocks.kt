@@ -216,7 +216,7 @@ private fun Backdrop(b: Block, m: Modifier) {
     }
 }
 
-/** The line being sung and what follows; null when the song has no words. */
+/** The line being sung, what it means when translations are on, and what follows; null when the song has no words. */
 @Composable
 fun lyricLines(count: Int = 2): List<String>? {
     val n = app.now
@@ -224,7 +224,7 @@ fun lyricLines(count: Int = 2): List<String>? {
     val t = ticking(5)
     if (l != null && l.lines.isNotEmpty()) {
         val i = if (l.synced) l.at(n.position(t.value) + 120).coerceAtLeast(0) else (n.share(t.value) * l.lines.size).toInt().coerceIn(0, l.lines.size - 1)
-        return (i until minOf(l.lines.size, i + count)).map { l.lines[it].text }
+        return l.lines.drop(i).take(count).flatMapIndexed { k, x -> if (k == 0 && x.translated.isNotEmpty()) listOf(x.text, x.translated) else listOf(x.text) }.take(count)
     }
     if (n.window.isNotEmpty()) return n.window.drop(n.windowAt.coerceIn(0, n.window.size - 1)).take(count)
     return null
@@ -276,7 +276,7 @@ private fun Words(b: Block, m: Modifier, card: Boolean, count: Int) {
     val size = b.f("words", if (card) 30f else 43f)
     Column(m.then(if (card) Modifier.clip(round(b.f("radius", skin.corner))).background(i.accent) else Modifier).tap("Show all lyrics") { a.go("lyrics") }.padding(if (card) 20.dp else 4.dp), Arrangement.spacedBy(if (card) 12.dp else 16.dp, Alignment.CenterVertically)) {
         if (words == null) Say("No words for this song yet", size * .7f, color = if (card) i.onAccent else i.muted, lines = 3)
-        else for ((k, w) in words.withIndex()) Fit(w.ifEmpty { "..." }, size, size * .55f, color = (if (card) i.onAccent else i.text).copy(alpha = if (k == 0) 1f else if (card) .55f else .42f), lines = if (card) 2 else 3, lh = 1.08f, tight = if (skin.family == "pixel" || skin.family == "disc") 0f else -.02f)
+        else for ((k, w) in words.withIndex()) Fit(w.ifEmpty { "..." }, size, size * .55f, color = (if (card) i.onAccent else i.text).copy(alpha = if (k == 0) 1f else .58f), lines = if (card) 2 else 3, lh = 1.08f, tight = if (skin.family == "pixel" || skin.family == "disc") 0f else -.02f)
     }
 }
 

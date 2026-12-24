@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -179,9 +181,9 @@ fun Read(text: String, size0: Float = skin.rowSub, modifier: Modifier = Modifier
     BasicText(text, modifier.exact(size, lh), type(size, skin.body, weight, color, lh, align), overflow = TextOverflow.Ellipsis, maxLines = lines, softWrap = lines > 1)
 }
 
-/** As big as fits into [lines] lines, between [min] and [max]. */
+/** As big as fits into [lines] lines, between [min] and [max]. What comes after a line break can have another colour, [rest]. */
 @Composable
-fun Fit(text: String, max: Float, min: Float, modifier: Modifier = Modifier, color: Color = ink.text, lines: Int = 1, lh: Float = 1f, tight: Float = 0f, align: TextAlign = TextAlign.Start, tallest: Dp = Dp.Unspecified) {
+fun Fit(text: String, max: Float, min: Float, modifier: Modifier = Modifier, color: Color = ink.text, lines: Int = 1, lh: Float = 1f, tight: Float = 0f, align: TextAlign = TextAlign.Start, tallest: Dp = Dp.Unspecified, rest: Color = color) {
     BoxWithConstraints(modifier) {
         val measure = rememberTextMeasurer()
         val style = type(max, lh = lh, tight = tight, align = align)
@@ -201,7 +203,8 @@ fun Fit(text: String, max: Float, min: Float, modifier: Modifier = Modifier, col
             s.coerceAtLeast(min)
         }
         val left = (tall / (size * lh * px) + .02f).toInt().coerceIn(1, lines)
-        BasicText(text, Modifier.exact(size, lh), style.copy(fontSize = size.sp, color = color), overflow = TextOverflow.Ellipsis, maxLines = left, softWrap = left > 1)
+        val shown = remember(text, rest) { buildAnnotatedString { append(text); val end = text.indexOf('\n'); if (rest != color && end >= 0) addStyle(SpanStyle(rest), end, text.length) } }
+        BasicText(shown, Modifier.exact(size, lh), style.copy(fontSize = size.sp, color = color), overflow = TextOverflow.Ellipsis, maxLines = left, softWrap = left > 1)
     }
 }
 
