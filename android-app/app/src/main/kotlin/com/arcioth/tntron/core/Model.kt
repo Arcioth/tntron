@@ -32,7 +32,7 @@ data class Folder(
     val songs: List<Song> = emptyList(),
     val count: Int = songs.size,
     val source: Source = Source.PHONE,
-    /** Lends the folder its picture while its songs are not known yet. */
+    /** Lends the folder its picture, if that is not its first song. */
     val face: Song? = null,
 )
 

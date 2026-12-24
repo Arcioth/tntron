@@ -3318,20 +3318,6 @@ impl CoreState {
         fx
     }
 
-    /// The song whose picture stands for a folder: the first one by name, or one further down if none is right in it.
-    fn folder_faces(&self) -> HashMap<&Path, &Path> {
-        let mut first: HashMap<&Path, (usize, String, &Path)> = HashMap::new();
-        for t in &self.all_library_tracks {
-            let name = t.path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-            for (depth, dir) in t.path.ancestors().skip(1).take_while(|d| d.starts_with(&self.music_root)).enumerate() {
-                if first.get(dir).is_none_or(|(d, n, _)| (depth, &name) < (*d, n)) {
-                    first.insert(dir, (depth, name.clone(), &t.path));
-                }
-            }
-        }
-        first.into_iter().map(|(dir, (_, _, song))| (dir, song)).collect()
-    }
-
     fn handle_ipc_query(&self, req: IpcQueryKind) -> IpcResponse {
         match req {
             IpcQueryKind::GetLibrary {
@@ -3349,8 +3335,6 @@ impl CoreState {
                     .filter(|s| !s.is_empty())
                     .map(str::to_ascii_lowercase);
 
-                let faces = if q.is_none() && folder.is_none() && !favorites { self.folder_faces() } else { HashMap::new() };
-                let face = |dir: &Path| faces.get(dir).map(|p| p.display().to_string()).unwrap_or_default();
                 let folders: Vec<IpcLibraryFolder> = self
                     .folder_cards
                     .iter()
@@ -3358,7 +3342,6 @@ impl CoreState {
                         name: c.name.clone(),
                         path: c.path.display().to_string(),
                         track_count: c.track_count,
-                        face: face(&c.path),
                     })
                     .collect();
 
@@ -3418,7 +3401,6 @@ impl CoreState {
                         pending: false,
                         root: self.music_root.display().to_string(),
                         loose: self.all_library_tracks.iter().filter(|t| t.path.parent() == Some(&self.music_root)).count(),
-                        face: face(&self.music_root),
                     }),
                     ..Default::default()
                 }
@@ -5290,33 +5272,6 @@ mod tests {
         )));
 
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_a_phone_learns_which_song_lends_a_folder_its_picture() {
-        let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let music = std::env::temp_dir().join(format!("tntron_faces_{unique}"));
-        for f in ["Gym/02 b.mp3", "Gym/01 Z.mp3", "Gym/00 inside/a.mp3", "Albums/One/x.mp3", "loose.mp3"] {
-            let p = music.join(f);
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, "sound").unwrap();
-        }
-        let mut s = CoreState::new(music.clone());
-        s.refresh_root_folders();
-        s.refresh_all_tracks();
-        let ask = |folder: Option<&str>| {
-            let q = IpcQueryKind::GetLibrary { query: None, folder: folder.map(str::to_string), limit: Some(1), offset: None, favorites: false, here: false };
-            s.handle_ipc_query(q).library.unwrap()
-        };
-        let all = ask(None);
-        let end = |p: &str| p.strip_prefix(&format!("{}/", s.music_root.display())).unwrap_or(p).to_string();
-        let mut faces: Vec<(String, String)> = all.folders.iter().map(|f| (f.name.clone(), end(&f.face))).collect();
-        faces.sort();
-        let expected = [("Albums", "Albums/One/x.mp3"), ("Albums / One", "Albums/One/x.mp3"), ("Gym", "Gym/01 Z.mp3"), ("Gym / 00 inside", "Gym/00 inside/a.mp3")];
-        assert_eq!(faces, expected.map(|(name, song)| (name.to_string(), song.to_string())));
-        assert_eq!(end(&all.face), "loose.mp3");
-        assert!(ask(Some("Gym")).folders.iter().all(|f| f.face.is_empty()), "not told with every question");
-        let _ = std::fs::remove_dir_all(&music);
     }
 
     #[test]

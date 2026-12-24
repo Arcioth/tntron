@@ -519,9 +519,11 @@ mod tests {
         let (h, b) = fetch(&root, get("song", "A b/one+two.mp3", "key", "range: bytes=4990-\r\n")).await;
         assert!(h.starts_with("HTTP/1.1 206") && h.contains("Content-Range: bytes 4990-4999/5000"), "{h}");
         assert_eq!(b, &song[4990..]);
-        let (h, b) = fetch(&root, get("cover", "A b/one+two.mp3", "key", "")).await;
-        assert!(h.contains("image/png"), "{h}");
-        assert_eq!(b, b"\x89PNG picture");
+        for (whose, path) in [("a song's", "A b/one+two.mp3"), ("a folder's", "A b")] {
+            let (h, b) = fetch(&root, get("cover", path, "key", "")).await;
+            assert!(h.contains("image/png"), "{whose} picture: {h}");
+            assert_eq!(b, b"\x89PNG picture");
+        }
 
         for (what, request, status) in [
             ("a wrong key", get("song", "A b/one+two.mp3", "nope", ""), "403"),

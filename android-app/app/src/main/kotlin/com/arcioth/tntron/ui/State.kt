@@ -156,7 +156,7 @@ class AppState {
     val library: List<Folder> get() = if (device == Device.PC) link.folders else folders
     fun songsOf(f: Folder): List<Song> = if (f.source == Source.PC) pcSongs[f.id] ?: f.songs else f.songs
     /** The song that lends a folder its picture. */
-    fun face(f: Folder): Song? = songsOf(f).firstOrNull() ?: f.face
+    fun face(f: Folder): Song? = f.face ?: songsOf(f).firstOrNull()
     fun isLiked(s: Song): Boolean = s.id in if (s.source == Source.PC) link.liked else liked
 
     fun go(id: String) {

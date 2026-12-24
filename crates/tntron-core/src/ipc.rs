@@ -100,9 +100,6 @@ pub struct IpcLibraryFolder {
     pub name: String,
     pub path: String,
     pub track_count: usize,
-    /// Path of the song that lends the folder its picture. Only told when nothing special is asked for.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub face: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -133,9 +130,6 @@ pub struct IpcLibraryData {
     pub root: String,
     #[serde(default)]
     pub loose: usize,
-    /// Like the one of a folder, for the songs without one.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub face: String,
 }
 
 /// One line of the lyrics, with its translation when there is one.

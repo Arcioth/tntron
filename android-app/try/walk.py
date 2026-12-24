@@ -90,6 +90,16 @@ def find(text, all=None, part=False):
     return hits
 
 
+def colour(name):
+    """How colourful the picture at the start of a line in a list is: 0 is plain grey."""
+    hits = find(name, part=True)
+    if not hits:
+        return -1
+    w, _ = size(); d = int(w * .1); y = middle(hits[0])[1] - d // 2
+    r = subprocess.run(["convert", "png:-", "-crop", f"{d}x{d}+{int(w * .06)}+{y}", "+repage", "-colorspace", "HSL", "-channel", "G", "-separate", "+channel", "-format", "%[fx:mean]", "info:"], input=adb("exec-out", "screencap", "-p", binary=True), capture_output=True)
+    return round(float(r.stdout or -1), 2)
+
+
 def tap(text, part=False, last=False, hold=False, need=True):
     hits = find(text, part=part)
     if not hits:
@@ -582,6 +592,8 @@ def pc():
         check("the PC is in the list", False, words()); return
     sh("input keyevent BACK"); time.sleep(2); shot("pc-song")
     page("Folders"); time.sleep(3); shot("pc-folders"); check("the PC's folders are listed", there("Night drive"), words())
+    seen = {n: colour(n) for n in ("Gym", "Night drive", "Slow Sunday")}
+    check("with their pictures", min(seen.values()) > .08, seen)
     tap("Night drive", part=True); time.sleep(2); shot("pc-folder"); tap("Low Orbit", part=True)
     check("a song plays on the PC", until(lambda: "Low Orbit Playing" in pc_now(), 8), pc_now())
     page("Song"); time.sleep(2); shot("pc-plays")
