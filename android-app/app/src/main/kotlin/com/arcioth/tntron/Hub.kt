@@ -171,7 +171,11 @@ class Hub private constructor(val app: Application) : Actions {
         val here = songs.filter { it.source == Source.PHONE }.map { Uri.parse(it.id) }; if (here.isEmpty()) return
         if (Build.VERSION.SDK_INT < 30) toast("On this phone only its own file app can delete songs") else window?.askDelete(here)
     }
-    fun deleted(gone: List<Uri>) { player.forget(gone.map { it.toString() }.toSet()); toast(if (gone.size == 1) "The song was deleted" else "${songs(gone.size)} were deleted"); scan() }
+    fun deleted(gone: List<Uri>) {
+        val ids = gone.map { it.toString() }.toSet()
+        ext.deleted(ids); player.forget(ids)
+        toast(if (gone.size == 1) "The song was deleted" else "${songs(gone.size)} were deleted"); scan()
+    }
 
     override fun allowMusic() { window?.askMusic() }
     override fun rescan() { if (onPc) pc.rescan() else { toast("Looking for new music"); scan() } }

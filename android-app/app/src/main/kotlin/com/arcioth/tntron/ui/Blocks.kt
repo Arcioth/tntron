@@ -23,8 +23,11 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arcioth.tntron.core.*
@@ -209,11 +212,12 @@ private fun Backdrop(b: Block, m: Modifier) {
     // The words stand on the cover, so it steps back while they are shown.
     val dark by animateFloatAsState(if (a.showLyrics) .7f else 0f)
     Canvas(m.fillMaxSize().clipToBounds()) {
-        val h = size.height * share
+        // It ends on a whole row of pixels and where the ground colour covers it already; Android shows a thin line there otherwise.
+        val h = (size.height * share).roundToInt().toFloat(); val end = (h * .985f).roundToInt().toFloat()
         drawRect(i.ground)
         val zoom = if (a.moving != "off") { val t = (mv.value % 40_000) / 40_000f; 1.04f + .04f * sin(t * 6.2832f) + a.now.beat * .015f } else 1f
-        c?.let { val to = androidx.compose.ui.geometry.Rect(0f, 0f, size.width, h); clipRect(0f, 0f, size.width, h) { if (it.art != null) fill(it.art, to, zoom = 1f / zoom) else fill(it.drawn, to, sharp = true) } }
-        drawRect(Brush.verticalGradient(0f to i.ground.copy(alpha = .5f), .22f to Color.Transparent, .55f to Color.Transparent, .97f to i.ground, endY = h), size = Size(size.width, h + 1))
+        c?.let { val to = androidx.compose.ui.geometry.Rect(0f, 0f, size.width, h); clipRect(0f, 0f, size.width, end) { if (it.art != null) fill(it.art, to, zoom = 1f / zoom) else fill(it.drawn, to, sharp = true) } }
+        drawRect(Brush.verticalGradient(0f to i.ground.copy(alpha = .5f), .22f to Color.Transparent, .55f to Color.Transparent, .97f to i.ground, endY = h), size = Size(size.width, h))
         if (dark > 0) drawRect(i.ground, alpha = dark)
     }
 }
@@ -247,16 +251,25 @@ private fun TitleBlock(b: Block, m: Modifier) {
         }
         Fit(n.song?.title ?: if (a.device == Device.PC && !a.link.connected) "PC not reachable" else "Nothing playing", max, b.f("min", max * .5f), Modifier.fillMaxWidth(), lines = maxOf(lines, 2), lh = when (skin.family) { "soft" -> 1.1f; "pixel" -> .84f; else -> 1f },
             tight = b.f("tight"), tallest = (max * lines * 1.12f).dp)
-        if (b.b("artist", true)) Row(Modifier.padding(top = b.f("subgap", 3f).dp), verticalAlignment = Alignment.CenterVertically) {
-            Read(n.song?.artist?.ifEmpty { n.song?.album } ?: if (a.needsMusic) "Allow tntron to read your music" else "Pick a folder to start", b.f("sub", 15f), Modifier.weight(1f, false))
-            Badges(b.f("sub", 15f))
+        if (b.b("artist", true)) WithBadges(b.f("sub", 15f), Modifier.padding(top = b.f("subgap", 3f).dp)) {
+            Read(n.song?.artist?.ifEmpty { n.song?.album } ?: if (a.needsMusic) "Allow tntron to read your music" else "Pick a folder to start", b.f("sub", 15f))
         }
     }
 }
 
+/** The artist, and what extensions show next to it as far as there is room. */
+@Composable
+fun WithBadges(size: Float, modifier: Modifier, artist: @Composable () -> Unit) = Layout({ artist(); Badges(size) }, modifier) { all, c ->
+    var left = c.maxWidth
+    val line = ArrayList<Placeable>()
+    for (m in all) { if (line.isNotEmpty() && left < 76.dp.roundToPx()) break; val p = m.measure(Constraints(maxWidth = left)); line += p; left -= p.width }
+    val h = line.maxOfOrNull { it.height } ?: 0
+    layout(c.maxWidth, h) { var x = 0; for (p in line) { p.placeRelative(x, (h - p.height) / 2); x += p.width } }
+}
+
 /** A few words that extensions show next to the song. Some can be pressed. */
 @Composable
-fun Badges(size: Float) {
+private fun Badges(size: Float) {
     val a = app; val x = acts; if (a.device == Device.PC) return
     for (b in a.extBadges.take(2)) {
         val c = if (b.accent) ink.accent else ink.muted

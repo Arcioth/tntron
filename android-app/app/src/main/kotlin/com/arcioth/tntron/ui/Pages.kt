@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,12 +18,12 @@ import kotlinx.coroutines.delay
 
 /** A page that no design draws itself: a title, a list, and the song that plays. */
 @Composable
-fun Page(title: String, end: @Composable RowScope.() -> Unit = {}, list: LazyListScope.() -> Unit) {
+fun Page(title: String, end: @Composable RowScope.() -> Unit = {}, state: LazyListState = rememberLazyListState(), list: LazyListScope.() -> Unit) {
     val a = app
     val e = LocalEdges.current
     Column(Modifier.fillMaxSize().padding(top = e.top)) {
         Head(title, if (a.pages.size > 1 || a.layout?.page(a.page) == null) { { if (!a.back()) a.go("now") } } else null, end = end)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp), content = list)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state, contentPadding = PaddingValues(bottom = 20.dp), content = list)
         if (a.now.song != null && !LocalAround.current.player) Mini(last = true) else Spacer(Modifier.height(e.bottom))
     }
 }
@@ -66,7 +67,7 @@ private fun FolderPage(id: String) {
 }
 
 /** How long something is, in words. */
-fun length(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }
+fun length(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60} h ${m % 60} min" else if (m < 1) "under 1 min" else "$m min" }
 
 private fun short(ms: Long): String = if (ms < 3_600_000) "${ms / 60_000} min" else fmt("%.1f h", ms / 3_600_000f)
 
@@ -170,7 +171,10 @@ private fun LinkPage() {
     val a = app; val x = acts; val l = a.link
     var address by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { if (!l.connected) x.findPcs() }
-    Page("Linked PC") {
+    // The PC that was just linked stands at the top.
+    val list = rememberLazyListState()
+    LaunchedEffect(l.known, l.label) { if (l.known) list.animateScrollToItem(0) }
+    Page("Linked PC", state = list) {
         if (l.known) {
             item { Line(l.label, if (l.connected) "Linked over ${l.via}" else l.message.ifEmpty { "Not reachable right now" }, icon = "pc", on = l.connected) }
             item { Spacer(Modifier.height(10.dp)) }

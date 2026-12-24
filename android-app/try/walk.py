@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Walks through the app on a connected phone, checks that it does what it should and keeps a picture of every page.
 
-walk.py OUT [part...]  parts: buttons start play pages designs life tablet repeats ext file widget car pc online stream
+walk.py OUT [part...]  parts: buttons start play pages designs life tablet basics repeats ext file widget car pc online stream
 The computer this runs on plays the PC: for `pc` tntron has to run on it with its messages in pc.log.
 """
 import json, os, re, socket, subprocess, sys, time, traceback, zipfile
@@ -37,6 +37,13 @@ def shot(name):
     subprocess.run(["convert", path + ".png", "-resize", "330x700", "-quality", "82", "-fill", "white", "-undercolor", "#000c", "-gravity", "south", "-pointsize", "13", "-annotate", "0", f"{shots:02d} {name}", path + ".jpg"])
     os.remove(path + ".png")
     return clear
+
+
+def line_at(share):
+    """Rows of pixels around a place on the screen that are brighter than those above and below, at its left edge."""
+    w, h = size(); top = int(h * (share - .02))
+    r = subprocess.run(["convert", "png:-", "-crop", f"1x{int(h * .04)}+{int(w * .04)}+{top}", "+repage", "-colorspace", "gray", "-depth", "8", "gray:-"], input=adb("exec-out", "screencap", "-p", binary=True), capture_output=True).stdout
+    return [top + i for i in range(3, len(r) - 3) if r[i] - max(r[i - 3], r[i + 3]) > 12]
 
 
 def check(what, ok, more=""):
@@ -377,6 +384,8 @@ def designs():
         sh("input keyevent BACK"); time.sleep(0.6)
         for p in {"Disc": ("Song", "Folders", "Sound", "Settings"), "Android": ("Library", "Sound", "Settings"), "Panels": ("Player", "Library", "Sound", "Settings"), "Cover": ("Player", "Library", "Sound", "Settings"), "Pixel": ("Song",)}[d]:
             page(p); clear[p] = shot(f"{d.lower()}-{p.lower()}")
+            if (d, p) == ("Cover", "Player"):
+                rows = line_at(.62); check("the cover runs out without a line", not rows, f"rows {rows}")
         if d == "Disc":
             page("Song"); was = session()["at"]; w, h = size()
             sh(f"input swipe {int(w * .25)} {int(h * .55)} {int(w * .7)} {int(h * .55)} 700"); time.sleep(1.5)
@@ -413,6 +422,29 @@ def tablet():
     for p in ("Song", "Folders", "Sound", "Setup"):
         page(p); shot("large-text-" + p.lower())
     check("it draws with large text", alive()); sh("settings put system font_scale 1.0"); time.sleep(3); launch()
+
+
+@part
+def basics():
+    """What one does every day: searching, favourites, the queue, folders that stay away, and other colours."""
+    page("Folders"); tap("Night drive", part=True); tap("Last Tram Home", part=True); time.sleep(1); media("pause", 1)
+    page("Folders"); tap("Search"); typing("ember juno", "Song or artist"); time.sleep(1); shot("search")
+    check("the search finds a song by its title and artist", there("Ember Road"), words())
+    tap("Ember Road", hold=True); time.sleep(0.5); shot("song-menu"); tap("Play next"); time.sleep(1)
+    def queue():
+        page("Folders"); tap("Next up"); time.sleep(0.5)
+        return [n["text"] for n in nodes() if n["text"] in ("Last Tram Home", "Low Orbit", "Static Bloom", "Ember Road")]
+    q = queue(); shot("next-up"); check("a song can be put after the one that plays", q[:2] == ["Last Tram Home", "Ember Road"], str(q))
+    tap("Remove Ember Road"); q = queue(); check("and be taken out again", q[:2] == ["Last Tram Home", "Low Orbit"], str(q))
+    page("Song"); tap("Like"); page("Folders"); check("a song that is liked is among the favourites", there("Favourites"), words()); shot("favourites")
+    page("Song"); tap("Like"); page("Folders"); check("and only as long as it is liked", not find("Favourites"), words())
+    open_from("Setup", "Music folders"); toggle("Gym", on=False); page("Folders"); check("a folder can stay away", not find("Gym") and bool(find("Slow Sunday")), words())
+    open_from("Setup", "Music folders"); toggle("Gym"); page("Folders"); check("and come back", there("Gym"), words())
+    for c in ("From the cover", "From the wallpaper"):
+        open_from("Setup", "Colours")
+        if tap(c, need=c == "From the cover" or SDK >= 31):
+            time.sleep(1.5); page("Song"); shot("colours-" + c.split()[-1]); check(f"it draws in colours {c.lower()}", alive())
+    open_from("Setup", "Colours"); tap("Openify"); check("and in its own again", there("Openify"))
 
 
 @part
@@ -462,6 +494,9 @@ def ext():
     check("a new playlist is there by itself", there("Road trip (0)"), words())
     tap("Road trip (0)"); time.sleep(1); scroll_to("Add Current Track"); tap("Add Current Track"); time.sleep(4); shot("playlist-with-song")
     check("the song is in it", there("Road trip (1)"), words())
+    scroll_to("Remove"); tap("Remove"); time.sleep(2); shot("android-asks-to-delete"); tap("Allow", need=False) or tap("ALLOW", need=False); time.sleep(3)
+    check("and can be taken out of it", scroll_to("Road trip (0)"), words()); shot("playlist-without-song")
+    scroll_to("Add Current Track"); tap("Add Current Track"); time.sleep(4)
     page("Folders"); check("the folder of the extension shows up with the others", there("Road trip")); shot("folders-with-new-one")
     open_from("Setup", "Neat Facts"); time.sleep(1); tap("Next Fact"); time.sleep(1); shot("neat-facts")
     open_from("Setup", "Extensions"); scroll_to("Better Themes"); tap("Better Themes"); time.sleep(1); shot("better-themes")
@@ -501,8 +536,8 @@ def widget():
         if tap(word, need=False):
             break
     time.sleep(2); sh("input keyevent HOME"); time.sleep(3); shot("widget")
-    check("the widget shows the song", there("Static Bloom") or there("Last Tram Home") or there("Low Orbit"), words())
-    was = session()["playing"]
+    s = session(); was = s["playing"]; title = s["what"].split(", ")[0]
+    check("the widget shows the song that plays", bool(title) and there(title), f"{title}: {words()}")
     tap("Pause" if was else "Play", last=True); time.sleep(2); check("its key works", session()["playing"] != was); shot("widget-pressed")
     launch()
 

@@ -75,6 +75,7 @@ class Extensions(private val hub: Hub) {
     // ------------------------------------------------------------ what happens on the phone
 
     fun songChanged(s: Song?) { does.turn(s); event("trackChange") }
+    fun deleted(gone: Set<String>) = does.deleted(gone)
     fun playingChanged() = event("playbackStateChange")
     /** The names are the ones the PC uses. */
     private fun event(name: String) { if (busy) hub.scope.launch { ask("event", "name" to name) }; wake() }

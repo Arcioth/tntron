@@ -25,9 +25,11 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.arcioth.tntron.core.*
@@ -73,6 +75,15 @@ fun wheelMode(a: AppState, mode: String) = when {
 }
 fun wheelAt(a: AppState, mode: String, n: Int): Int = if (n == 0) 0 else if (mode == "device") (a.at[mode] ?: if (a.device == Device.PC) 1 else 0).coerceIn(0, n - 1) else (a.at[mode] ?: 0).mod(n)
 
+/** One below the other, without those at the end that would be cut off. */
+@Composable
+private fun WholeLines(modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { all, c ->
+    val lines = all.map { it.measure(Constraints(maxWidth = c.maxWidth)) }
+    var h = 0
+    val fit = lines.takeWhile { h += it.height; h <= c.maxHeight }.ifEmpty { lines.take(1) }
+    layout(c.maxWidth, fit.sumOf { it.height }.coerceIn(c.minHeight, c.maxHeight)) { var y = 0; for (l in fit) { l.placeRelative(0, y); y += l.height } }
+}
+
 /** The lines above the disc: the song, or four entries of a list that goes round like a wheel. */
 @Composable
 fun Above(mode0: String, buttons: List<Block.Item>, modifier: Modifier = Modifier, size: Float = 86f) {
@@ -87,7 +98,7 @@ fun Above(mode0: String, buttons: List<Block.Item>, modifier: Modifier = Modifie
                 Fit(words.joinToString("\n") { it.ifEmpty { "\u266A" } }, size * .6f, 26f, Modifier.weight(1f, false).padding(top = 4.dp), lines = 5, lh = .92f, tallest = 170.dp, rest = i.muted)
             } else {
                 Fit(n.song?.title ?: "Nothing playing", size, 34f, Modifier.weight(1f, false), lines = 3, lh = .86f, tight = -.008f, tallest = (size * 1.8f).dp)
-                Row(Modifier.padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) { Say(if (n.song != null) n.song!!.artist else "Pick a folder", 27f, Modifier.weight(1f, false), i.muted, weight = skin.light); Badges(27f) }
+                WithBadges(27f, Modifier.padding(top = 9.dp)) { Say(if (n.song != null) n.song!!.artist else "Pick a folder", 27f, color = i.muted, weight = skin.light) }
             }
             Spacer(Modifier.weight(.01f))
             Row(Modifier.offset(x = (-9).dp), Arrangement.spacedBy(8.dp)) { buttons.forEach { b -> fn(b.id)?.let { f -> IconKey(f.icon, f.name, on = f.on && b.id != "like", onClick = f.run) } } }
@@ -97,9 +108,9 @@ fun Above(mode0: String, buttons: List<Block.Item>, modifier: Modifier = Modifie
     val list = spokes(mode, a, x)
     val n = list.size
     val at = wheelAt(a, mode, n)
-    Column(modifier) {
+    WholeLines(modifier) {
         if (mode == "device") Say("Where should it play?", 27f, color = i.muted, weight = skin.light)
-        if (n == 0) { Say(if (a.device == Device.PC) "Nothing found on the PC" else "No music yet", 52f, lines = 2, lh = .92f); return@Column }
+        if (n == 0) { Say(if (a.device == Device.PC) "Nothing found on the PC" else "No music yet", 52f, lines = 2, lh = .92f); return@WholeLines }
         val shown = if (n < 4) list.indices.toList() else listOf(-1, 0, 1, 2).map { (at + it).mod(n) }
         for (j in shown) {
             val s = list[j]

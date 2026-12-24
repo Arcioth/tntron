@@ -74,8 +74,8 @@ internal class Does(private val hub: Hub, private val ext: Extensions) {
             "library_open_folder" -> folder(c.str("path"))?.let { opened = it.id; hub.state.go("folder:" + it.id) }
             "library_play_folder" -> folder(c.str("path"))?.let { f -> opened = f.id; val mix = c.optBoolean("shuffle"); if (f.songs.isNotEmpty()) hub.playHere(f.songs, if (mix) f.songs.indices.random() else 0, mix) }
             "fs_create_folder" -> create(c.str("name"))
-            "fs_delete_folder" -> folder(c.str("path")).let { f -> if (f != null) hub.delete(f.songs) else hub.store.set("new_folders", empty - c.str("path")) }
-            "fs_delete_track" -> song(c.str("path"))?.let { hub.delete(listOf(it)) }
+            "fs_delete_folder" -> { leaves = null; folder(c.str("path")).let { f -> if (f != null) hub.delete(f.songs) else hub.store.set("new_folders", empty - c.str("path")) } }
+            "fs_delete_track" -> song(c.str("path"))?.let { leaves = it.folder; hub.delete(listOf(it)) }
             "fs_copy_track_to_folder" -> song(c.str("track_path"))?.let { copy(it, c.str("folder_path")) }
             "extensions_set_all" -> ext.all(c.optBoolean("enabled"), from)
             "notify_desktop" -> notify(from, c.str("summary"), c.str("body"))
@@ -140,7 +140,16 @@ internal class Does(private val hub: Hub, private val ext: Extensions) {
         val clean = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "").trim().trim('.').take(80); if (clean.isEmpty()) return
         val path = hub.library.home + "/" + clean
         if (folder(path) != null) { hub.toast("There is a folder called $clean already"); return }
-        hub.store.set("new_folders", empty + path); hub.toast("$clean shows up once there is a song in it")
+        hub.store.set("new_folders", empty + path); hub.toast("$clean joins your folders once there is a song in it")
+    }
+
+    /** The folder of a song that is about to be deleted. */
+    private var leaves: String? = null
+
+    /** A playlist is still one after its last song has left it. */
+    fun deleted(gone: Set<String>) {
+        val dir = leaves ?: return; leaves = null
+        if (folder(dir)?.songs?.all { it.id in gone } == true) hub.store.set("new_folders", empty + dir)
     }
 
     private fun copy(s: Song, dir: String) {
