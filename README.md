@@ -38,7 +38,7 @@
 - **Minecraft Fabric 26.2 Mod & `minecraft-link` Extension**:
   - Full in-game Fabric 26.2 control center (`F8` / `/tntron`), real-time 16-band spectrum & cover art HUD (`F10`), synced karaoke lyrics, DSP/EQ/pitch/A-B loop/sleep timer, library & queue browser, theme & extension switcher, beat-reactive effects, auto-mute MC music, and bidirectional game-reactive rules via the bundled [`minecraft-link`](extensions/minecraft-link) extension (`127.0.0.1:26262` TCP + Unix socket IPC). See [`minecraft-mod/README.md`](minecraft-mod/README.md).
 - **tntron for Android** ([`android-app/`](android-app/README.md)):
-  - Plays the music on your phone, with its own look: five designs that are Lua extensions, 12 themes and your `.tnt` files, equaliser, speed, pitch and 8D, synced lyrics with translation, podcasts, YouTube, listening stats, a home-screen widget, Android Auto and a layout for tablets.
+  - Plays the music on your phone, with its own look: five designs that are Lua extensions, 12 themes and your `.tnt` files, equaliser presets, speed, pitch and 8D, synced lyrics with translation, podcasts, YouTube, listening stats, a home-screen widget, Android Auto and a layout for tablets.
   - **The PC is a tap away**: tap the device name and the same screens control tntron on your PC. Hand a song over at the same second, or play the PC's library on the phone without copying it. It links over Wi-Fi with a code the PC shows once, over Bluetooth, or over USB.
   - **Runs your Lua extensions** on the same engine as the PC.
   - **Streams the phone's screen** to YouTube Live or any RTMP / RTSP / SRT server, with the music in the sound and the song, lyrics and visualizer on the picture.

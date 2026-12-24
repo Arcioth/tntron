@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Walks through the app on a connected phone, checks that it does what it should and keeps a picture of every page.
 
-walk.py OUT [part...]  parts: start play pages designs life tablet ext file widget pc online stream
+walk.py OUT [part...]  parts: start play pages designs life tablet ext file widget car pc online stream
 The computer this runs on plays the PC: for `pc` tntron has to run on it with its messages in pc.log.
 """
 import os, re, shutil, socket, subprocess, sys, time, traceback, zipfile
@@ -374,6 +374,15 @@ def widget():
     check("the widget shows the song", there("Static Bloom") or there("Last Tram Home") or there("Low Orbit"), words())
     was = session()["playing"]
     tap("Pause" if was else "Play", last=True); time.sleep(2); check("its key works", session()["playing"] != was); shot("widget-pressed")
+    launch()
+
+
+@part
+def car():
+    """The screen of a car, played by app/src/androidTest."""
+    adb("install", "-r", "try/test.apk")
+    said = sh(f"am instrument -w -e class com.arcioth.tntron.CarTest {PKG}.test/androidx.test.runner.AndroidJUnitRunner", timeout=150)
+    check("a car can browse and play", "OK (1 test)" in said, "\n".join(l for l in said.splitlines() if "at org.junit" not in l and "at java" not in l)[:2500])
     launch()
 
 

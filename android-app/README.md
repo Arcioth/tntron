@@ -8,7 +8,7 @@ The music player for your phone and tablet, and the remote for tntron on your PC
 
 **Looks the way you want.** Five designs come with it: Pixel, Disc, Android, Panels and Cover. Each one is a small Lua extension that you can copy and change ([how that works](../docs/EXTENSION_GUIDE.md#11-extensions-and-designs-on-the-phone)). Colours come from tntron's 12 themes, your `.tnt` files, the cover or your wallpaper. On a tablet every design has room for the folders next to the player.
 
-**Sounds right.** A 10-band equaliser with the PC's presets, speed, pitch and 8D.
+**Sounds right.** Bass, middle and treble with the PC's presets, speed, pitch and 8D. If you want ten bands, switch on the equaliser extension.
 
 **Shows the words.** From `.lrc` files next to your songs, from inside the songs, or from the same online sources as the PC, with a translation below each line if you like.
 

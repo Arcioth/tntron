@@ -50,10 +50,15 @@ jobs:
         run: |
           (cargo build -q -p tntron-core --example headless; echo $? > pc.exit) &
           android-app/engine.sh x86_64
+          # Signed the way releases are, with a key that is thrown away afterwards. This tries out make-key.sh, too.
+          printf 'try-out-key\ntry-out-key\n' | bash android-app/make-key.sh "$RUNNER_TEMP/key.p12" >/dev/null
+          export TNTRON_KEYSTORE="$RUNNER_TEMP/key.p12" TNTRON_KEYSTORE_PASSWORD=try-out-key
           chmod +x android-app/gradlew
-          ./android-app/gradlew -p android-app assembleRelease --no-daemon -q
+          ./android-app/gradlew -p android-app assembleRelease assembleReleaseAndroidTest --no-daemon -q
           wait; [ "$(cat pc.exit)" = 0 ]
-          mkdir try; cp android-app/app/build/outputs/apk/release/*.apk try/tntron.apk; cp target/debug/examples/headless try/
+          mkdir try; cp target/debug/examples/headless try/
+          cp android-app/app/build/outputs/apk/release/*.apk try/tntron.apk; cp android-app/app/build/outputs/apk/androidTest/release/*.apk try/test.apk
+          "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs try/tntron.apk | head -3
 
       - uses: actions/upload-artifact@v4
         with:
@@ -70,7 +75,7 @@ jobs:
       matrix:
         include:
           - { name: player, api: 35, parts: "start play pages life tablet" }
-          - { name: designs, api: 35, parts: "start play designs widget" }
+          - { name: designs, api: 35, parts: "start play designs car widget" }
           - { name: extensions, api: 35, parts: "start ext file" }
           - { name: pc, api: 35, parts: "start pc" }
           - { name: online, api: 35, parts: "start online stream" }

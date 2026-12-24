@@ -175,7 +175,7 @@ private fun LinkPage() {
             item { Line(l.label, if (l.connected) "Linked over ${l.via}" else l.message.ifEmpty { "Not reachable right now" }, icon = "pc", on = l.connected) }
             item { Spacer(Modifier.height(10.dp)) }
             item { Keys(2, 2) { k, w -> if (k == 0) Key("swap", "Hand over", w, note = "Continue there", enabled = l.connected) { x.handOff() } else Key("trash", "Forget", w, note = "Link another PC") { x.forgetPc() } } }
-        } else item { Note("Open tntron on your PC. It shows up here by itself when both are on the same Wi-Fi.") }
+        } else item { Note("Open tntron on your PC and switch on its extension Android & Bluetooth Link. The PC shows up here by itself when both are on the same Wi-Fi.") }
         item { Label("On your Wi-Fi") }
         if (l.found.isEmpty()) item { Note(if (l.searching) "Looking for PCs with tntron." else "No PC with tntron answered. If it is open there, the PC's firewall may be closed for it: tntron needs port 26263, TCP and UDP.") }
         items(l.found.size) { k -> val p = l.found[k]; Line(p.name.ifEmpty { "Desktop PC" }, if (p.needsCode) "Asks for a code the first time" else p.host, icon = "wifi", first = k == 0, last = k == l.found.lastIndex) { x.connect(p) } }
