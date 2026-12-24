@@ -265,6 +265,7 @@ interface Actions {
     fun mode(mode: String) {}
     fun moving(how: String) {}
     fun importFile() {}
+    fun addWidget() {}
     fun lyricsMode(on: Boolean) {}
     fun lyricsOnline(on: Boolean) {}
     fun lyricsLang(code: String) {}

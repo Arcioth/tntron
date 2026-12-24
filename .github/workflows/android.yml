@@ -43,8 +43,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-android-
 
-      # Test builds are signed with a throwaway key. Keeping it between runs lets one test build
-      # install over the last one.
+      # With the permanent key a test build and a release can install over each other. Until there is one
+      # (android-app/make-key.sh), a throwaway key signs; keeping it lets one test build follow another.
+      - name: Get the signing key
+        env:
+          KEY_FILE: ${{ secrets.TNTRON_KEY_FILE }}
+        run: |
+          [ -z "$KEY_FILE" ] && exit 0
+          printf %s "$KEY_FILE" | base64 -d > "$RUNNER_TEMP/key.p12"
+          echo "TNTRON_KEYSTORE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
+
       - name: Keep the test key
         uses: actions/cache@v4
         with:
@@ -65,20 +73,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-phone-engine-
 
-      - name: Build the Lua engine for phones
-        run: android-app/engine.sh
-
-      - name: Run unit tests and build the APK
-        run: |
-          chmod +x android-app/gradlew
-          ./android-app/gradlew -p android-app testReleaseUnitTest assembleRelease --no-daemon --stacktrace
-
-      - name: Name the APK after its version
-        run: |
-          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          mkdir -p dist
-          cp android-app/app/build/outputs/apk/release/*.apk "dist/tntron-${VERSION}-android.apk"
-          ls -lh dist
+      - name: Build the app and run its tests
+        env:
+          TNTRON_KEYSTORE_PASSWORD: ${{ secrets.TNTRON_KEY_PASSWORD }}
+        run: android-app/build.sh dist testReleaseUnitTest --stacktrace
 
       - name: Upload overlay preview renders
         if: always()

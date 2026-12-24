@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Walks through the app on a connected phone, checks that it does what it should and keeps a picture of every page.
 
-walk.py OUT [part...]  parts: start play pages designs life tablet
+walk.py OUT [part...]  parts: start play pages designs life tablet ext file widget pc online stream
+The computer this runs on plays the PC: for `pc` tntron has to run on it with its messages in pc.log.
 """
-import os, re, subprocess, sys, time
+import os, re, shutil, socket, subprocess, sys, time, traceback, zipfile
 import xml.etree.ElementTree as ET
 
 PKG = "com.arcioth.tntron"
 OUT = sys.argv[1]
+SDK = int(subprocess.run(["adb", "shell", "getprop", "ro.build.version.sdk"], capture_output=True).stdout.decode().strip() or 35)
 PARTS = sys.argv[2:] or ["start", "play", "pages", "designs", "life", "tablet"]
 os.makedirs(OUT, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__))
 bad = []
 shots = 0
 
@@ -99,7 +102,7 @@ def size():
 
 def swipe_up():
     w, h = size()
-    sh(f"input swipe {w // 2} {int(h * .72)} {w // 2} {int(h * .36)} 350")
+    sh(f"input swipe {w // 2} {int(h * .7)} {w // 2} {int(h * .34)} 350")
     time.sleep(0.7)
 
 
@@ -116,7 +119,7 @@ def words(all=None):
 def front():
     """Brings the app back when a step has left it."""
     if PKG not in sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"):
-        start()
+        launch()
 
 
 def page(name):
@@ -144,19 +147,92 @@ def open_from(where, name):
     return check(f"'{name}' is on the page {where}", False, words())
 
 
+KEYS = {"play": 126, "pause": 127, "next": 87, "previous": 88}
+
+
 def media(key, wait=2.0):
-    sh("cmd media_session dispatch " + key)
+    """A key of a headset."""
+    sh(f"input keyevent {KEYS[key]}")
     time.sleep(wait)
 
 
-def start():
+def typing(text, field=None, enter=False):
+    if field:
+        tap(field)
+    sh("input text '" + text.replace(" ", "%s") + "'")
+    time.sleep(0.8)
+    if enter:
+        sh("input keyevent 66")
+        time.sleep(0.8)
+
+
+def until(ready, seconds=15):
+    """Waits for something and says whether it came."""
+    end = time.time() + seconds
+    while time.time() < end:
+        r = ready()
+        if r:
+            return r
+        time.sleep(0.7)
+    return ready()
+
+
+def there(text, seconds=8):
+    return bool(until(lambda: find(text, part=True), seconds))
+
+
+def scroll_to(text, tries=16):
+    for _ in range(tries):
+        if find(text):
+            return True
+        swipe_up()
+    return check(f"'{text}' is on this page", False, words())
+
+
+def toggle(name, on=True):
+    """Flips the switch that belongs to a line of a list."""
+    def switch():
+        return [n for n in nodes() if n["content-desc"] == name and n["checkable"] == "true"]
+    for _ in range(16):
+        hit = switch()
+        if hit:
+            break
+        swipe_up()
+    else:
+        return check(f"there is a switch called '{name}'", False, words())
+    if (hit[0]["checked"] == "true") != on:
+        x, y = middle(hit[0]); sh(f"input tap {x} {y}"); time.sleep(1.5)
+    hit = switch()
+    return check(f"'{name}' is {'on' if on else 'off'}", bool(hit) and (hit[0]["checked"] == "true") == on)
+
+
+def wheel(name):
+    """Turns the disc to an entry and opens it."""
+    for _ in range(40):
+        if tap("Open " + name, need=False):
+            return True
+        if not tap(name, need=False):
+            tap("Next")
+    return check(f"the disc has '{name}'", False, words())
+
+
+parts = {}
+
+
+def part(f):
+    parts[f.__name__] = f
+    return f
+
+
+def launch():
     print(sh(f"am start -W -n {PKG}/.MainActivity").strip().replace("\n", ", "))
     time.sleep(3)
 
 
-if "start" in PARTS:
+@part
+def start():
     sh("logcat -c")
-    start()
+    launch()
     check("the app starts", alive())
     shot("first-start")
     page("Folders"); shot("asks-first")
@@ -164,14 +240,16 @@ if "start" in PARTS:
         time.sleep(1.5); shot("android-asks")
         tap("Allow", need=False)
         time.sleep(3)
-    sh(f"pm grant {PKG} android.permission.READ_MEDIA_AUDIO"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    for p in ("READ_MEDIA_AUDIO", "POST_NOTIFICATIONS") if SDK >= 33 else ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
+        sh(f"pm grant {PKG} android.permission.{p}")
     if not find("Night drive", part=True):
         time.sleep(4)
     all = nodes()
     check("the phone's folders are listed", bool(find("Night drive", all, True)), " | ".join(sorted({n["text"] or n["content-desc"] for n in all} - {""}))[:400])
     shot("folders")
 
-if "play" in PARTS:
+@part
+def play():
     page("Folders"); tap("Night drive", part=True); shot("folder")
     tap("Last Tram Home", part=True); time.sleep(3)
     a = session(); time.sleep(3); b = session()
@@ -185,7 +263,8 @@ if "play" in PARTS:
     sh("cmd statusbar expand-notifications"); time.sleep(2); shot("notification"); sh("cmd statusbar collapse"); time.sleep(1)
     media("pause"); check("pause pauses", not session()["playing"])
 
-if "pages" in PARTS:
+@part
+def pages():
     media("pause")
     page("Sound"); shot("sound"); swipe_up(); shot("sound-2")
     page("Setup"); shot("setup"); swipe_up(); shot("setup-2")
@@ -196,34 +275,205 @@ if "pages" in PARTS:
         if check(f"'{n}' opens", alive()):
             shot(n.lower().replace(" ", "-"))
         else:
-            start()
+            launch()
 
-if "designs" in PARTS:
+@part
+def designs():
     setup = "Setup"
     for d in ("Disc", "Android", "Panels", "Cover", "Pixel"):
-        open_from(setup, "Design"); tap(d); time.sleep(1.5); setup = "Setup" if d == "Pixel" else "Settings"
+        if d == "Android":  # Disc has its settings on a wheel
+            page("Settings"); wheel("Design")
+        else:
+            open_from(setup, "Design")
+        time.sleep(0.8); tap(d); time.sleep(1.5); setup = "Setup" if d == "Pixel" else "Settings"
         check(f"the design {d} draws", alive()); shot(f"{d.lower()}-list")
         sh("input keyevent BACK"); time.sleep(0.6)
         for p in {"Disc": ("Song", "Folders", "Sound", "Settings"), "Android": ("Library", "Sound", "Settings"), "Panels": ("Player", "Library", "Sound", "Settings"), "Cover": ("Player", "Library", "Sound", "Settings"), "Pixel": ("Song",)}[d]:
             page(p); shot(f"{d.lower()}-{p.lower()}")
 
-if "life" in PARTS:
-    start(); media("play", 3)
+@part
+def life():
+    launch(); media("play", 3)
     check("play starts it again", session()["playing"])
     sh("input keyevent HOME"); time.sleep(10); s = session(); check("music goes on behind other apps", s["playing"], f"at {s['at']} ms")
     sh("input keyevent SLEEP"); time.sleep(8); s = session(); check("music goes on with the screen off", s["playing"], f"at {s['at']} ms")
     sh("locksettings set-disabled false"); sh("input keyevent WAKEUP"); time.sleep(0.5); sh("input keyevent SLEEP"); time.sleep(1)
     sh("input keyevent WAKEUP"); time.sleep(2); shot("lock-screen"); sh("wm dismiss-keyguard"); time.sleep(1)
     before = session()["what"]; media("pause"); sh("input keyevent HOME"); time.sleep(1)
-    sh(f"am force-stop {PKG}"); time.sleep(1); start(); time.sleep(2); shot("after-restart")
+    sh(f"am force-stop {PKG}"); time.sleep(1); launch(); time.sleep(2); shot("after-restart")
     media("play", 3); s = session(); check("it comes back with the same song", s["what"] == before and s["playing"], f"{before} / {s['what']}")
     media("pause")
 
-if "tablet" in PARTS:
+@part
+def tablet():
     media("pause"); sh("wm size 1600x2560"); sh("wm density 320"); sh("settings put system accelerometer_rotation 0")
     for turn, name in ((1, "wide"), (0, "tall")):
-        sh(f"settings put system user_rotation {turn}"); time.sleep(3); start(); shot("tablet-" + name); check(f"the {name} tablet draws", alive())
+        sh(f"settings put system user_rotation {turn}"); time.sleep(3); launch(); shot("tablet-" + name); check(f"the {name} tablet draws", alive())
     sh("wm size reset"); sh("wm density reset"); sh("settings put system user_rotation 0")
+
+@part
+def ext():
+    """The PC's extensions: switched on, looked at and pressed."""
+    open_from("Setup", "Extensions"); time.sleep(1); shot("extensions")
+    for n in ("Better Speed & Pitch Studio", "Better Themes", "Better Visualizer", "Neat Facts & Vibe Quips", "Playback Queue Manager", "Playlists (Folders)"):
+        toggle(n)
+    shot("extensions-on")
+    page("Folders"); tap("Night drive", part=True); tap("Last Tram Home", part=True); time.sleep(2)
+    page("Song"); time.sleep(2); shot("badges")
+    open_from("Setup", "Speed & Pitch"); time.sleep(1.5); shot("speed")
+    tap("1.25x"); ok = until(lambda: "speed=1.25" in session()["raw"], 6)
+    check("an extension changes the speed", ok, session()["raw"][:300]); shot("speed-125")
+    scroll_to("Normal"); tap("Normal"); check("and sets it back", until(lambda: "speed=1.0" in session()["raw"], 6))
+    media("play", 1)
+    open_from("Setup", "Visualizer+"); time.sleep(2); shot("scene-flame")
+    for scene in ("Snow", "Runner", "Circle", "Bars"):
+        tap(scene); time.sleep(1.5); shot("scene-" + scene.lower())
+    open_from("Setup", "Playlists"); time.sleep(1); typing("Road trip", "Playlist folder name..."); tap("Create"); time.sleep(1.5); shot("playlists")
+    check("a new playlist is there", there("Road trip"))
+    tap("Road trip (0)", need=False); time.sleep(1); tap("Add Current Track"); time.sleep(4); shot("playlist-with-song")
+    page("Folders"); check("the folder of the extension shows up with the others", there("Road trip")); shot("folders-with-new-one")
+    open_from("Setup", "Neat Facts"); time.sleep(1); tap("Next Fact"); time.sleep(1); shot("neat-facts")
+    open_from("Setup", "Extensions"); scroll_to("Better Themes"); tap("Better Themes"); time.sleep(1); shot("better-themes")
+    if scroll_to("Nord"):
+        tap("Nord"); time.sleep(1.5); shot("nord")
+    page("Song"); shot("song-in-nord")
+    open_from("Setup", "Colours"); time.sleep(0.5); check("the theme of the extension is chosen", there("Nord")); shot("colours-nord")
+    front(); check("the app still runs", alive())
+
+
+@part
+def file():
+    """An extension from a file: the Disc design, copied and given another name."""
+    src = os.path.join(HERE, "../../extensions/design-disc")
+    lua = open(src + "/main.lua").read().replace('slug = "disc"', 'slug = "mine"').replace('label = "Disc"', 'label = "My own"')
+    man = open(src + "/manifest.json").read().replace("tntron.design-disc", "me.design-mine").replace("Disc Design", "My Own Design")
+    with zipfile.ZipFile("mine.zip", "w") as z:
+        z.writestr("design-mine/manifest.json", man); z.writestr("design-mine/main.lua", lua)
+    adb("push", "mine.zip", "/sdcard/Download/mine.zip"); time.sleep(1)
+    sh("content call --method scan_volume --uri content://media --arg external_primary")
+    open_from("Setup", "Design"); swipe_up(); tap("Add a design"); time.sleep(3); shot("file-picker")
+    if not find("mine.zip", part=True):
+        if tap("Show roots", need=False):
+            time.sleep(1); tap("Downloads", last=True, need=False); time.sleep(2); shot("file-picker-2")
+    tap("mine.zip", part=True); time.sleep(3); shot("added")
+    check("the app says what was added", there("My Own Design"))
+    toggle("My Own Design"); time.sleep(1); shot("added-on")
+    open_from("Setup", "Design"); scroll_to("My own"); tap("My own"); time.sleep(1.5); shot("own-design")
+    check("the copied design draws", alive() and there("Folders"), words())
+    page("Settings"); wheel("Design"); tap("Pixel"); time.sleep(1.5); shot("pixel-again")
+
+
+@part
+def widget():
+    media("play", 1)
+    open_from("Setup", "Widget"); time.sleep(2); shot("widget-asks")
+    for word in ("Add to home screen", "Add automatically", "Add to Home screen", "ADD AUTOMATICALLY"):
+        if tap(word, need=False):
+            break
+    time.sleep(2); sh("input keyevent HOME"); time.sleep(3); shot("widget")
+    check("the widget shows the song", there("Static Bloom") or there("Last Tram Home") or there("Low Orbit"), words())
+    was = session()["playing"]
+    tap("Pause" if was else "Play", last=True); time.sleep(2); check("its key works", session()["playing"] != was); shot("widget-pressed")
+    launch()
+
+
+def pc_says():
+    return open("pc.log", errors="replace").read()
+
+
+def pc_now():
+    return (re.findall(r"^now: (.*)", pc_says(), re.M) or [""])[-1]
+
+
+@part
+def pc():
+    """tntron on this computer: linked with a code, controlled, and handed songs."""
+    host = subprocess.check_output(["hostname", "-I"]).decode().split()[0]
+    open_from("Setup", "Linked PC"); time.sleep(2); swipe_up()
+    typing(host, "192.168.1.20", enter=True); time.sleep(3); shot("asks-for-code")
+    def code():
+        return re.findall(r"Code: (\d{3} ?\d{3})", pc_says())
+    if not check("the PC shows a code", bool(until(code, 10)), pc_says()[-600:]):
+        return
+    check("the phone asks for the code", there("Type the code from your PC"), words())
+    typing("123456" if code()[-1] != "123 456" else "654321", "000000"); time.sleep(2); shot("wrong-code")
+    check("a wrong code is refused", not find("Linked over Wi-Fi", part=True))
+    sh("input keyevent 67 67 67 67 67 67"); time.sleep(0.5)
+    typing(code()[-1].replace(" ", "")); time.sleep(3); shot("linked")
+    if not check("the phone is linked", there("Linked over Wi-Fi"), words()):
+        return
+    page("Song"); tap("Where it plays: This phone"); time.sleep(1); shot("where-to-play")
+    name = socket.gethostname()
+    if not (tap(name, need=False) or tap(name.split(".")[0], part=True, need=False)):
+        check("the PC is in the list", False, words()); return
+    sh("input keyevent BACK"); time.sleep(2); shot("pc-song")
+    page("Folders"); time.sleep(1.5); shot("pc-folders"); check("the PC's folders are listed", there("Night drive"), words())
+    tap("Night drive", part=True); time.sleep(2); shot("pc-folder"); tap("Low Orbit", part=True)
+    check("a song plays on the PC", until(lambda: "Low Orbit Playing" in pc_now(), 8), pc_now())
+    page("Song"); time.sleep(2); shot("pc-plays")
+    check("the phone shows it", there("Low Orbit")); check("the phone itself is quiet", not session()["playing"])
+    tap("Next song"); check("next works on the PC", until(lambda: "Low Orbit" not in pc_now() and "Playing" in pc_now(), 8), pc_now()); time.sleep(1.5); shot("pc-next")
+    page("Sound"); time.sleep(1); shot("pc-sound")
+    now = pc_now(); time.sleep(3)
+    open_from("Setup", "Hand-off"); time.sleep(4); s = session(); shot("handed-to-phone")
+    check("the song goes on here", s["playing"] and s["at"] > 2500 and s["what"].split(",")[0] in now, f"PC: {now}, phone: {s['what']} at {s['at']} ms")
+    check("and stops on the PC", until(lambda: "Playing" not in pc_now(), 6), pc_now())
+    time.sleep(3); open_from("Setup", "Hand-off"); time.sleep(4); shot("handed-to-pc")
+    check("and back again", until(lambda: "Playing" in pc_now(), 8) and not session()["playing"], pc_now())
+    page("Folders"); tap("Slow Sunday", part=True); time.sleep(2); tap("Salt Flats", part=True, hold=True); time.sleep(1); shot("pc-song-menu")
+    tap("Play on this phone"); time.sleep(4); s = session(); shot("pc-song-on-phone")
+    check("a song of the PC plays on the phone", s["playing"] and "Salt Flats" in s["what"], f"{s['what']} at {s['at']} ms")
+    print("--- what the PC said"); print(pc_says()[-2500:])
+
+
+@part
+def online():
+    """YouTube, podcasts and lyrics. What a service answers to a data centre is not in our hands, so the pictures count."""
+    open_from("Setup", "YouTube"); typing("lofi beats", "Search YouTube", enter=True); time.sleep(6); shot("youtube")
+    hits = [n for n in nodes() if re.search(r", (\d+:)?\d+:\d\d$", n["text"])]
+    if check("YouTube finds something", bool(hits), words()):
+        x, y = middle(hits[1 if len(hits) > 1 else 0]); sh(f"input tap {x} {y}"); s = until(lambda: (lambda v: v["playing"] and v["at"] > 1500 and v)(session()), 20)
+        shot("youtube-plays"); check("a video plays", bool(s), f"{session()['what']} {words()}"); media("pause", 1)
+    open_from("Setup", "Podcasts"); typing("history", "Name of a show, or its feed address", enter=True); time.sleep(5); shot("podcasts")
+    print("podcasts:", words())
+    page("Folders"); tap("Slow Sunday", part=True); time.sleep(1); tap("Never Gonna Give You Up", part=True); page("Song"); tap("Lyrics"); time.sleep(8); shot("lyrics-online")
+    print("lyrics:", words())
+    page("Song"); open_from("Setup", "Lyrics"); tap("German"); time.sleep(1); page("Song"); time.sleep(8); shot("lyrics-german"); print("translated:", words())
+
+
+@part
+def stream():
+    """The screen as a live stream to a server on this computer."""
+    got = "got.flv"
+    server = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-listen", "1", "-timeout", "90", "-i", "rtmp://0.0.0.0:1935/live/test", "-t", "10", "-c", "copy", got])
+    media("play", 1)
+    open_from("Setup", "Stream"); tap("Own server"); time.sleep(0.5)
+    typing("rtmp://10.0.2.2:1935/live", "rtmp://server/live"); typing("test", "Key, if it needs one"); sh("input keyevent 66"); time.sleep(0.5); shot("stream-page")
+    swipe_down(); tap("Go live"); time.sleep(2); shot("stream-asks")
+    if tap("A single app", part=True, need=False) or tap("Share one app", part=True, need=False):
+        time.sleep(1); tap("Entire screen", part=True, need=False) or tap("Share entire screen", part=True, need=False); time.sleep(1); shot("stream-entire-screen")
+    for word in ("Share screen", "Start now", "Start", "Next", "Share"):
+        if tap(word, need=False):
+            break
+    time.sleep(6); shot("stream-live"); print("stream:", words())
+    try:
+        server.wait(40)
+    except subprocess.TimeoutExpired:
+        server.kill()
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,nb_read_packets,sample_rate", "-count_packets", "-of", "csv=p=0", got], capture_output=True).stdout.decode().replace("\n", " ")
+    check("the server got picture and sound", "h264" in probe and "aac" in probe, probe)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "6", "-i", got, "-frames:v", "1", f"{OUT}/99-stream-picture.jpg"])
+    level = subprocess.run(["ffmpeg", "-i", got, "-af", "volumedetect", "-vn", "-f", "null", "-"], capture_output=True).stderr.decode()
+    print("stream sound:", " ".join(re.findall(r"(?:mean|max)_volume: \S+ dB", level)))
+    front(); page("Setup"); open_from("Setup", "Stream"); swipe_down(); tap("Stop the stream", need=False) or tap("Stop", need=False)
+
+
+for p in PARTS:
+    try:
+        parts[p]()
+    except Exception:
+        check(f"the part '{p}' runs to its end", False); traceback.print_exc(file=sys.stdout); shot("broke-off")
+        front()
 
 keep = log()
 crash = [l for l in keep if "FATAL" in l or "AndroidRuntime" in l]

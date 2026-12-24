@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes a small music library to try the app with: different file types, tags, covers, one song with words. music.sh DIR
+# Makes a small music library to try the app with: different file types, tags, covers, one song with words. music.sh DIR [known]
 set -e
 D=${1:?}; mkdir -p "$D/Night drive" "$D/Slow Sunday" "$D/Gym"
 song() { # file, title, artist, seconds, tone, beats a minute, cover source, codec...
@@ -16,6 +16,8 @@ song "$D/Slow Sunday/Salt Flats.mp3" "Salt Flats" "Mirelle Voss" 140 146 72 "tes
 song "$D/Slow Sunday/A very long title that does not fit on one line of any phone.mp3" "A very long title that does not fit on one line of any phone" "An artist with a very long name as well, featuring somebody else" 60 196 84 "gradients=s=600x600:c0=0x0b6e4f:c1=0xf6f7eb:x0=0:y0=600:x1=600:y1=0" -c:a libmp3lame -b:a 128k -id3v2_version 3 &
 song "$D/Gym/Red Kite.ogg" "Red Kite" "Tessa Quill" 75 330 140 "color=c=red:s=60x60" -c:a libvorbis -q:a 4 &
 song "$D/Gym/Ember Road.mp3" "Ember Road" "Juno Marsh" 90 123 132 "gradients=s=600x600:c0=0xff5a3c:c1=0x3b0f3a:x0=300:y0=0:x1=300:y1=600" -c:a libmp3lame -b:a 128k -id3v2_version 3 &
+# A name that lyrics services know, for trying them; the sound is still the one from above.
+[ "$2" = known ] && song "$D/Slow Sunday/Never Gonna Give You Up.mp3" "Never Gonna Give You Up" "Rick Astley" 213 233 113 "gradients=s=600x600:c0=0x2a4d8f:c1=0xf0d9b5:x0=0:y0=0:x1=600:y1=0" -c:a libmp3lame -b:a 128k -id3v2_version 3 &
 wait
 printf '[00:01.00]The last doors fold\n[00:05.00]The city hums below\n[00:09.00]Every window yellow\n[00:13.00]Every street asleep\n[00:20.00]One more stop to go\n' > "$D/Night drive/01 Last Tram Home.lrc"
 find "$D" -type f | wc -l

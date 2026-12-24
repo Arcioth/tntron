@@ -381,6 +381,11 @@ class Hub private constructor(val app: Application) : Actions {
     }
 
     override fun importFile() { window?.pickFile() }
+    override fun addWidget() {
+        val m = android.appwidget.AppWidgetManager.getInstance(app)
+        val asked = m.isRequestPinAppWidgetSupported && try { m.requestPinAppWidget(android.content.ComponentName(app, com.arcioth.tntron.widget.PlayerWidget::class.java), null, null) } catch (e: IllegalStateException) { false }
+        if (!asked) toast("Press and hold an empty place on your home screen, then look for tntron under Widgets")
+    }
 
     /** A theme, an extension or a whole backup from the PC. */
     fun imported(name: String, data: ByteArray) {

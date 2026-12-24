@@ -6,6 +6,12 @@ members = [
     "crates/tntron-cli",
     "crates/tntron-android",
 ]
+# What a PC needs. The phone's part is built by android-app/engine.sh.
+default-members = [
+    "crates/tntron-core",
+    "crates/tntron-gui",
+    "crates/tntron-cli",
+]
 
 [workspace.package]
 version = "1.2.0"

@@ -1,7 +1,6 @@
 name: Android try-out
 
-# Installs the test build on a virtual phone, walks through every page and keeps the pictures.
-# It runs after each build of the Android workflow on the same branch, and by hand.
+# Installs the test build on virtual phones, walks through it like a person would and keeps the pictures.
 on:
   push:
     paths:
@@ -20,9 +19,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  phone:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -37,37 +36,77 @@ jobs:
           key: ${{ runner.os }}-gradle-android-${{ hashFiles('android-app/**/*.gradle', 'android-app/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-android-
-
-      - name: Start a virtual phone while the app builds
-        run: |
-          (android-app/try/phone.sh > boot.log 2>&1 &)
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg imagemagick >/dev/null
-          android-app/try/music.sh music
-
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             target/x86_64-linux-android/release
+            target/debug
           key: ${{ runner.os }}-try-engine-${{ hashFiles('Cargo.lock', 'crates/tntron-core/**', 'crates/tntron-android/**', 'extensions/**') }}
           restore-keys: |
             ${{ runner.os }}-try-engine-
 
-      - name: Build the app
+      - name: Build the app, and tntron for the PC without its window
         run: |
+          (cargo build -q -p tntron-core --example headless; echo $? > pc.exit) &
           android-app/engine.sh x86_64
           chmod +x android-app/gradlew
           ./android-app/gradlew -p android-app assembleRelease --no-daemon -q
+          wait; [ "$(cat pc.exit)" = 0 ]
+          mkdir try; cp android-app/app/build/outputs/apk/release/*.apk try/tntron.apk; cp target/debug/examples/headless try/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try
+          path: try
+          retention-days: 1
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: player, api: 35, parts: "start play pages life tablet" }
+          - { name: designs, api: 35, parts: "start play designs widget" }
+          - { name: extensions, api: 35, parts: "start ext file" }
+          - { name: pc, api: 35, parts: "start pc" }
+          - { name: online, api: 35, parts: "start online stream" }
+          - { name: android-8, api: 26, parts: "start play pages life" }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start a virtual phone
+        run: |
+          (android-app/try/phone.sh ${{ matrix.api }} > boot.log 2>&1 &)
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg imagemagick ${{ matrix.name == 'pc' && 'mpv' || '' }} >/dev/null
+          android-app/try/music.sh music ${{ matrix.name == 'online' && 'known' || '' }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: try
+          path: try
+
+      - name: Start tntron for the PC
+        if: matrix.name == 'pc'
+        run: |
+          chmod +x try/headless; mkdir -p conf/tntron conf/mpv run; cp -r extensions conf/tntron/; echo "ao=null" > conf/mpv/mpv.conf
+          XDG_CONFIG_HOME=$PWD/conf XDG_RUNTIME_DIR=$PWD/run nohup try/headless "$PWD/music" > pc.log 2>&1 &
+          for i in $(seq 1 60); do (exec 3<>/dev/tcp/127.0.0.1/26263) 2>/dev/null && break; sleep .5; done; cat pc.log
 
       - name: Walk through the app
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          for i in $(seq 1 100); do grep -q "phone is ready" boot.log && break; sleep 3; done
+          for i in $(seq 1 150); do grep -q "phone is ready" boot.log && break; sleep 3; done
           tail -5 boot.log; tail -5 phone.log
           adb push music/. /sdcard/Music/ >/dev/null
-          adb shell 'content call --method scan_volume --uri content://media --arg external_primary' >/dev/null
-          adb install -r android-app/app/build/outputs/apk/release/*.apk
-          python3 android-app/try/walk.py pictures
+          if [ ${{ matrix.api }} -ge 30 ]; then adb shell 'content call --method scan_volume --uri content://media --arg external_primary' >/dev/null
+          else adb root; sleep 3; adb shell am broadcast -a android.intent.action.MEDIA_MOUNTED -d file:///sdcard; sleep 5; fi
+          adb install -r try/tntron.apk
+          python3 android-app/try/walk.py pictures ${{ matrix.parts }}
 
       - name: Show the pictures in the log
         if: always()
@@ -76,6 +115,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-pictures
+          name: pictures-${{ matrix.name }}
           path: pictures/*.jpg
           if-no-files-found: ignore
