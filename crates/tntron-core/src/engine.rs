@@ -428,7 +428,9 @@ impl CoreState {
     }
 
     pub fn with_persistence(music_root: PathBuf, state_path: PathBuf) -> Self {
-        Self::with_paths(music_root, Some(state_path), Some(default_extensions_dir()))
+        let extensions = default_extensions_dir();
+        crate::bundled_extensions::seed_missing_into(&extensions);
+        Self::with_paths(music_root, Some(state_path), Some(extensions))
     }
 
     fn with_paths(

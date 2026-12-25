@@ -15,7 +15,9 @@ permissions:
 
 jobs:
   build-nightly:
-    runs-on: ubuntu-latest
+    # A program that is built here runs on this system and on newer ones, but not on older ones. With
+    # `ubuntu-latest` releases stopped starting on Ubuntu 24.04, Debian 13 and the like.
+    runs-on: ubuntu-24.04
     env:
       RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
     steps:

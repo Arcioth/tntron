@@ -70,9 +70,7 @@ if [ -d "$HERE/gifs" ]; then
   cp -rn "$HERE/gifs/." "$DATA_DIR/gifs/" 2>/dev/null || cp -r "$HERE/gifs/." "$DATA_DIR/gifs/"
 fi
 
-if [ -d "$HERE/extensions" ]; then
-  cp -rn "$HERE/extensions/." "${XDG_CONFIG_HOME:-$HOME/.config}/tntron/extensions/" 2>/dev/null || true
-fi
+# tntron itself puts its extensions into ~/.config/tntron/extensions when it starts, and renews them.
 
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$APPS_DIR" || true

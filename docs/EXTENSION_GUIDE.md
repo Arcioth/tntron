@@ -83,7 +83,7 @@ sequenceDiagram
 
 ## 2. Discovery, Validation & Dependency Cascade
 
-On startup (and whenever **Reload Extensions** is clicked), `ExtensionHost::discover` scans `~/.config/tntron/extensions/`. Folders starting with `_` or `.` (such as `_template/`) are ignored.
+On startup tntron first puts its bundled extensions into `~/.config/tntron/extensions/`. It renews the ones that an earlier version brought, and leaves alone what you have changed, linked or taken out. Then (and whenever **Reload Extensions** is clicked), `ExtensionHost::discover` scans that folder. Folders starting with `_` or `.` (such as `_template/`) are ignored.
 
 ```mermaid
 flowchart TD

@@ -72,23 +72,25 @@ pub const PHONE_DESIGNS: &[BundledExtension] = &[
 /// Versions from now on are noted in `.shipped` next to the extensions.
 const OLDER: &str = include_str!("older_extensions.txt");
 
-/// Puts the bundled extensions into `extensions_dir`. Missing ones are added. Ones that are still the way an
-/// earlier version of tntron brought them are renewed, so they fit this version. Whatever somebody has changed
-/// or linked to another place stays as it is.
+/// Puts the bundled extensions into `extensions_dir`. Missing ones are added, unless they have been there and
+/// somebody took them out. Ones that are still the way an earlier version of tntron brought them are renewed, so
+/// they fit this version. Whatever somebody has changed or linked to another place stays as it is.
 pub fn seed_missing_into(extensions_dir: &Path) {
-    if std::fs::create_dir_all(extensions_dir).is_err() {
+    let linked = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_symlink());
+    if linked(extensions_dir) || std::fs::create_dir_all(extensions_dir).is_err() {
         return;
     }
     let note = extensions_dir.join(".shipped");
     let shipped = std::fs::read_to_string(&note).unwrap_or_default();
-    let linked = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_symlink());
     let mut now = String::new();
     for b in BUNDLED_EXTENSIONS {
         let folder = extensions_dir.join(b.slug);
         let line = format!("{} {:016x}", b.slug, sum(b.manifest.as_bytes(), b.main_lua.as_bytes()));
         if !folder.exists() {
-            write(extensions_dir, b);
-        } else if !linked(extensions_dir) && !linked(&folder) {
+            if !shipped.lines().any(|l| l.split(' ').next() == Some(b.slug)) {
+                write(extensions_dir, b);
+            }
+        } else if ![folder.clone(), folder.join("manifest.json"), folder.join("main.lua")].iter().any(|p| linked(p)) {
             let read = |name| std::fs::read(folder.join(name)).unwrap_or_default();
             let there = format!("{} {:016x}", b.slug, sum(&read("manifest.json"), &read("main.lua")));
             if there != line && (shipped.lines().chain(OLDER.lines())).any(|known| known == there) {
@@ -153,6 +155,36 @@ mod tests {
         seed_missing_into(&dir);
         assert_eq!(text("equalizer"), "-- my own");
         assert!(std::fs::read_to_string(dir.join(".shipped")).unwrap().lines().count() == BUNDLED_EXTENSIONS.len());
+
+        // What somebody takes out stays out.
+        std::fs::remove_dir_all(dir.join("neat-facts")).unwrap();
+        seed_missing_into(&dir);
+        assert!(!dir.join("neat-facts").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn leaves_linked_extensions_alone() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("tntron_seed_links_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mine, exts) = (dir.join("mine"), dir.join("exts"));
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::create_dir_all(exts.join("lyrics")).unwrap();
+        let old = "-- from the last version";
+        let lyrics = BUNDLED_EXTENSIONS.iter().find(|b| b.slug == "lyrics").unwrap();
+        std::fs::write(mine.join("main.lua"), old).unwrap();
+        std::fs::write(exts.join("lyrics/manifest.json"), lyrics.manifest).unwrap();
+        symlink(mine.join("main.lua"), exts.join("lyrics/main.lua")).unwrap();
+        std::fs::write(exts.join(".shipped"), format!("lyrics {:016x}\n", sum(lyrics.manifest.as_bytes(), old.as_bytes()))).unwrap();
+        seed_missing_into(&exts);
+        assert_eq!(std::fs::read_to_string(mine.join("main.lua")).unwrap(), old);
+
+        // A whole folder that is somewhere else, for example in a copy of the repository, is not touched at all.
+        symlink(&mine, dir.join("linked")).unwrap();
+        seed_missing_into(&dir.join("linked"));
+        assert_eq!(std::fs::read_dir(&mine).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
