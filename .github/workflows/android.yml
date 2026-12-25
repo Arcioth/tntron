@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    # The system that also builds the releases (nightly.yml).
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -69,9 +70,9 @@ jobs:
           path: |
             ~/.cargo/registry
             target/*-linux-android*/release
-          key: ${{ runner.os }}-phone-engine-${{ hashFiles('Cargo.lock', 'crates/tntron-core/**', 'crates/tntron-android/**', 'extensions/**') }}
+          key: ubuntu-24.04-phone-engine-${{ hashFiles('Cargo.lock', 'crates/tntron-core/**', 'crates/tntron-android/**', 'extensions/**') }}
           restore-keys: |
-            ${{ runner.os }}-phone-engine-
+            ubuntu-24.04-phone-engine-
 
       - name: Build the app and run its tests
         env:
