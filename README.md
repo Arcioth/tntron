@@ -96,6 +96,8 @@ environment.systemPackages = [ inputs.tntron.packages.${pkgs.system}.default ];
 
 ## Nightly Releases (Includes Pre-Bundled GIFs & Extensions)
 
+The [latest release](https://github.com/Arcioth/tntron/releases/latest) is the last finished version; its archive is called `tntron-v*-linux-x86_64.tar.gz`. The nightly release has the same files, built every day from the newest code.
+
 Every nightly build ships **ready to run** with `tntron`, `tntron-ctl`, all bundled extensions, desktop icons, `.desktop` launcher, the curated **bass-reactive GIF pack** (`gifs/`), the standalone **Minecraft Fabric 26.2 Mod JAR** (`tntron-fabric-26.2-*.jar`), and tntron for Android (`tntron-*-android.apk`):
 
 1. Download **`tntron-nightly-linux-x86_64.tar.gz`** from the [Nightly Release Page](https://github.com/Arcioth/tntron/releases/tag/nightly) (or via `gh`):

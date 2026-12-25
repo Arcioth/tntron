@@ -21,7 +21,7 @@ The music player for your phone and tablet, and the remote for tntron on your PC
 1. On your phone, open the [releases](https://github.com/Arcioth/tntron/releases) and download `tntron-…-android.apk`.
 2. Open the file. Android asks once whether your browser may install apps.
 
-Updates are installed the same way, over the old version. **If you have the old "tntron Remote", uninstall it first**: its versions were signed with keys that no longer exist, so Android doesn't accept an update for them.
+Updates are installed the same way. If Android says that the app can't be installed, the new version is signed with another key: uninstall the old one first. Your music stays; tntron's settings, favourites and statistics start fresh. **The old "tntron Remote" always has to be uninstalled first.**
 
 **In the car:** Android Auto hides apps that don't come from the Play Store until you allow them. Open Android Auto's settings on the phone, tap **Version and permission info** ten times, then choose **Developer settings** in the menu at the top and switch on **Unknown sources**.
 
@@ -60,13 +60,11 @@ Every push that touches the app is built and tested on GitHub. The APK is under 
 
 ### The signing key
 
-Releases need one permanent key, because phones only accept updates that are signed with the same key. The owner of the repository makes it once:
+Phones only accept an update that is signed with the same key as the app they have. Without a permanent key, a test key signs the releases. GitHub keeps that one only for a while, so now and then an update means uninstalling the old version first. To end that, the owner of the repository makes a permanent key, once:
 
 ```bash
 bash android-app/make-key.sh
 ```
-
-As long as GitHub doesn't have the key, releases come without an APK.
 
 ## How it's put together
 
