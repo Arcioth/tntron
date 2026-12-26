@@ -96,7 +96,7 @@ environment.systemPackages = [ inputs.tntron.packages.${pkgs.system}.default ];
 
 ## Nightly Releases (Includes Pre-Bundled GIFs & Extensions)
 
-The [latest release](https://github.com/Arcioth/tntron/releases/latest) is the last finished version; its archive is called `tntron-v*-linux-x86_64.tar.gz`. The nightly release has the same files, built every day from the newest code.
+The [latest release](https://github.com/Arcioth/tntron/releases/latest) is the last finished version; its archive is called `tntron-v*-linux-x86_64.tar.gz`. The nightly release has the same files, built from the newest code every day and after every merge into `main`.
 
 Every nightly build ships **ready to run** with `tntron`, `tntron-ctl`, all bundled extensions, desktop icons, `.desktop` launcher, the curated **bass-reactive GIF pack** (`gifs/`), the standalone **Minecraft Fabric 26.2 Mod JAR** (`tntron-fabric-26.2-*.jar`), and tntron for Android (`tntron-*-android.apk`):
 
@@ -176,6 +176,10 @@ To build a full nightly archive locally (automatically bundling GIFs from `TNTRO
 ```bash
 ./scripts/build-nightly.sh
 ```
+
+### Releasing a New Version
+
+Change `version` in `Cargo.toml` and merge that into `main`. GitHub then builds the Linux archive and the APK, and publishes them as a release with that version by itself.
 
 ### Running Tests & Lint
 

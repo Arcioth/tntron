@@ -4,25 +4,36 @@ on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
-  # Pushing a version tag (v*) builds the same bundle into its own, permanent release
-  # instead of the rolling `nightly` one.
+  # Whatever is merged into main comes out right away. A version number that isn't released yet becomes a permanent
+  # release of its own, anything else renews the rolling `nightly` one. Pushing a version tag (v*) makes a release too.
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
 permissions:
   contents: write
 
+# One after the other, so that two builds don't change the same release at once.
+concurrency:
+  group: release-${{ github.ref }}
+
 jobs:
   build-nightly:
     # A program that is built here runs on this system and on newer ones, but not on older ones. With
     # `ubuntu-latest` releases stopped starting on Ubuntu 24.04, Debian 13 and the like.
     runs-on: ubuntu-24.04
-    env:
-      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: See which release this becomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(scripts/release-tag.sh)
+          echo "RELEASE_TAG=$TAG" | tee -a "$GITHUB_ENV"
 
       - name: Install system build and media dependencies
         run: |
@@ -95,14 +106,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      # A phone only installs an update that is signed with the same key as the app it has. Without the permanent
-      # key (android-app/make-key.sh) a test key signs. GitHub keeps that one only for a while; after that, the old
-      # version has to be uninstalled before an update.
-      - name: Keep the test key
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-test-key-1
+      # GitHub keeps this key only for as long as the builds use it. If it ever gets lost, the old version has to be
+      # uninstalled before the next update.
+      - name: Get the test key
+        uses: ./.github/actions/test-key
 
       - name: Build tntron for Android
         env:
@@ -137,6 +144,7 @@ jobs:
           name: ${{ env.RELEASE_TAG == 'nightly' && 'Nightly Build (Linux with GIFs & Extensions, Android, Fabric 26.2 Mod)' || format('tntron {0}', env.RELEASE_TAG) }}
           prerelease: ${{ env.RELEASE_TAG == 'nightly' }}
           generate_release_notes: ${{ env.RELEASE_TAG != 'nightly' }}
+          target_commitish: ${{ env.RELEASE_TAG != 'nightly' && github.sha || '' }}
           files: |
             dist/tntron-${{ env.RELEASE_TAG }}-linux-*.tar.gz
             dist/tntron-${{ env.RELEASE_TAG }}-linux-*.sha256

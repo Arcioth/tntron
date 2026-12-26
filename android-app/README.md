@@ -54,7 +54,7 @@ Needs Rust (via `rustup`), Java 17 to 24, and the Android SDK with its NDK in `A
 android-app/build.sh
 ```
 
-This builds the Lua engine for all three kinds of processors, then the app, and puts `tntron-VERSION-android.apk` into `dist/`. Without a signing key the APK gets your debug key, which is fine for trying it out.
+This builds the Lua engine for all three kinds of processors, then the app, and puts `tntron-VERSION-android.apk` into `dist/`. Without a signing key the APK gets a test key, which is fine for trying it out.
 
 Every push that touches the app is built and tested on GitHub. The APK is under **Actions -> Android**, and **Android try-out** installs it on virtual phones, walks through it and keeps the pictures.
 

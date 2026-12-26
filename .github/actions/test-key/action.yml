@@ -1,0 +1,24 @@
+name: Test key for tntron on Android
+description: >-
+  Gets the key that signs the APKs until there is a permanent one (android-app/make-key.sh), and makes it the first
+  time. A phone only installs an update that is signed with the same key as the app it has.
+
+runs:
+  using: composite
+  steps:
+    - id: kept
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.android/tntron-test.p12
+        key: android-test-key-1
+
+    - if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      run: android-app/test-key.sh
+
+    # Right away and not at the end of the build, so that a second build that runs meanwhile gets the same key.
+    - if: steps.kept.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.android/tntron-test.p12
+        key: android-test-key-1
