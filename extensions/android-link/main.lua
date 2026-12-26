@@ -1,5 +1,6 @@
 -- Android & Bluetooth Link Extension
--- BlueZ AVRCP playback control + Reverse A2DP (Phone -> PC) + PipeWire Sink Switcher + Companion App TCP Bridge
+-- tntron on the phone (Wi-Fi, Bluetooth, USB) + BlueZ AVRCP playback control + Reverse A2DP (Phone -> PC)
+-- + PipeWire Sink Switcher
 
 local DEFAULTS = {
     lan_enabled = true,
@@ -84,26 +85,64 @@ local function run_auto_handoff(status)
     st.was_phone_playing = phone_playing
 end
 
+local function spaced(code)
+    return code:sub(1, 3) .. " " .. code:sub(4)
+end
+
+-- tntron on phones: the code for a new one, and those that may link without one
+local function render_phones(widgets, status, linked)
+    local phones = type(status.phones) == "table" and status.phones or {}
+    table.insert(widgets, tntron.ui.heading("tntron on Your Phone"))
+    local p = status.pairing
+    if p then
+        table.insert(widgets, tntron.ui.card({
+            eyebrow = "TYPE THIS CODE INTO " .. tostring(p.name):upper(),
+            title = spaced(tostring(p.code)),
+            subtitle = "Good for another " .. tostring(p.left_sec) .. " seconds. Do not know this phone? Then refuse it.",
+            icon = "headphones",
+            accent = true,
+        }))
+        table.insert(widgets, tntron.ui.row({
+            tntron.ui.button("stop_pairing", "Refuse", { icon = "close" }),
+        }))
+    elseif #phones == 0 then
+        table.insert(widgets, tntron.ui.text("Open tntron on the phone, then Setup and Linked PC. It finds this PC in the same Wi-Fi, and this PC shows a code the first time.", true))
+    end
+    for i, ph in ipairs(phones) do
+        if i > 12 then break end
+        table.insert(widgets, tntron.ui.row({
+            tntron.ui.badge(tostring(ph.name), { icon = "headphones" }),
+            tntron.ui.button("forget:" .. tostring(ph.id), "Forget", { icon = "close" }),
+        }))
+    end
+    if linked > 0 then
+        table.insert(widgets, tntron.ui.text(linked == 1 and "One phone is linked right now." or (tostring(linked) .. " phones are linked right now."), true))
+    end
+end
+
 local function render()
     local status = tntron.android.status() or {}
     local phone_playing, active_mp = is_any_phone_playing(status)
     local first_mp = active_mp or (type(status.media_players) == "table" and status.media_players[1] or nil)
     local active_src = status.active_source or "pc"
     local reverse_on = (status.reverse_bt_active == true)
+    local linked = tonumber(status.android_clients) or 0
 
     if st.cfg.show_topbar then
         local txt = "Android"
-        if phone_playing and first_mp and first_mp.title ~= "" then
+        if status.pairing then
+            txt = "Code: " .. spaced(status.pairing.code)
+        elseif phone_playing and first_mp and first_mp.title ~= "" then
             txt = "BT: " .. first_mp.title
         elseif active_src == "android" then
             txt = "Source: Android"
-        elseif (tonumber(status.android_clients) or 0) > 0 then
-            txt = "App: " .. tostring(status.android_clients) .. " linked"
+        elseif linked > 0 then
+            txt = linked == 1 and "Phone linked" or (tostring(linked) .. " phones linked")
         end
         tntron.ui.set_topbar_slot({
             text = txt,
             icon = "headphones",
-            accent = phone_playing or active_src == "android" or (tonumber(status.android_clients) or 0) > 0,
+            accent = status.pairing ~= nil or phone_playing or active_src == "android" or linked > 0,
             action_id = "open_android_tab",
         })
     else
@@ -122,14 +161,19 @@ local function render()
         tntron.ui.clear_player_widget()
     end
 
-    local widgets = {
+    local widgets = {}
+    render_phones(widgets, status, linked)
+
+    for _, w in ipairs({
         tntron.ui.heading("Active Audio Source"),
         tntron.ui.row({
             tntron.ui.button("src:pc", "PC (tntron)", { icon = "music", active = active_src == "pc", accent = active_src == "pc" }),
             tntron.ui.button("src:android", "Android (Reverse BT)", { icon = "headphones", active = active_src == "android", accent = active_src == "android" }),
             tntron.ui.button("refresh", "Refresh", { icon = "refresh" }),
         }),
-    }
+    }) do
+        table.insert(widgets, w)
+    end
 
     -- Android AVRCP Now Playing
     table.insert(widgets, tntron.ui.heading("Android Playback Control (Bluetooth AVRCP)"))
@@ -217,29 +261,22 @@ local function render()
         tntron.ui.toggle("show_player_widget", "Player Source Pill", st.cfg.show_player_widget),
     }))
 
-    -- Companion Android App Bridge (Bluetooth RFCOMM + LAN + USB adb reverse)
-    table.insert(widgets, tntron.ui.heading("Android Companion App Bridge (Bluetooth / LAN / USB)"))
-    local ips = (type(status.lan_ips) == "table" and #status.lan_ips > 0)
-        and table.concat(status.lan_ips, ", ")
-        or "127.0.0.1"
+    -- How phones get here
+    table.insert(widgets, tntron.ui.heading("Ways to This PC"))
     table.insert(widgets, tntron.ui.row({
-        tntron.ui.badge("App Clients: " .. tostring(status.android_clients or 0), { icon = "globe", accent = (tonumber(status.android_clients) or 0) > 0 }),
-        tntron.ui.badge("Bluetooth RFCOMM: Ch 22", { icon = "headphones", accent = status.bluez_available == true }),
-        tntron.ui.badge("tcp://" .. ips .. ":" .. tostring(st.cfg.tcp_port), { icon = "sliders", accent = st.cfg.lan_enabled }),
+        tntron.ui.toggle("lan_enabled", "Wi-Fi & USB", st.cfg.lan_enabled),
+        tntron.ui.button("bind:0.0.0.0", "Wi-Fi + USB", { active = st.cfg.bind_host == "0.0.0.0" }),
+        tntron.ui.button("bind:127.0.0.1", "USB Only", { active = st.cfg.bind_host == "127.0.0.1" }),
+        tntron.ui.badge("Bluetooth: Ch 22", { icon = "headphones", accent = status.bluez_available == true }),
     }))
-    table.insert(widgets, tntron.ui.text("Bluetooth Link works directly with paired devices (no Wi-Fi/firewall needed). USB tip: `adb reverse tcp:" .. tostring(st.cfg.tcp_port) .. " tcp:" .. tostring(st.cfg.tcp_port) .. "`.", true))
-    table.insert(widgets, tntron.ui.row({
-        tntron.ui.toggle("lan_enabled", "Enable Companion App TCP Bridge", st.cfg.lan_enabled),
-        tntron.ui.button("bind:0.0.0.0", "Wi-Fi LAN (0.0.0.0)", { active = st.cfg.bind_host == "0.0.0.0" }),
-        tntron.ui.button("bind:127.0.0.1", "USB Only (127.0.0.1)", { active = st.cfg.bind_host == "127.0.0.1" }),
-    }))
-    table.insert(widgets, tntron.ui.input("port_draft", "Companion Bridge Port (1024-65535)", st.port_draft, {
+    table.insert(widgets, tntron.ui.text("Wi-Fi needs port " .. tostring(st.cfg.tcp_port) .. " (TCP and UDP) to be open in this PC's firewall. Bluetooth works with paired phones and needs no port. For USB: `adb reverse tcp:" .. tostring(st.cfg.tcp_port) .. " tcp:" .. tostring(st.cfg.tcp_port) .. "`.", true))
+    table.insert(widgets, tntron.ui.input("port_draft", "Port (1024-65535)", st.port_draft, {
         placeholder = "26263",
         submit_action = "apply_port",
         submit_label = "Apply Port",
     }))
-    table.insert(widgets, tntron.ui.input("token_draft", "Optional Pairing PIN / Token", st.token_draft, {
-        placeholder = "Recommended when LAN (0.0.0.0) is enabled",
+    table.insert(widgets, tntron.ui.input("token_draft", "Fixed PIN Instead of a Code (Optional)", st.token_draft, {
+        placeholder = "Empty: every new phone gets a code",
         submit_action = "apply_token",
         submit_label = "Save PIN",
     }))
@@ -287,7 +324,9 @@ function on_tick(_ctx)
 end
 
 function on_event(_ctx, event_name)
-    if event_name == "playbackStateChange" then
+    if event_name == "phoneLink" then
+        render()
+    elseif event_name == "playbackStateChange" then
         local pb = tntron.playback.get()
         if pb and pb.playing and st.cfg.auto_pause_phone_on_pc then
             local status = tntron.android.status() or {}
@@ -334,6 +373,9 @@ function on_action(_ctx, action_id, val)
         tntron.android.switch_source(next_src)
     elseif action_id == "open_android_tab" then
         tntron.ui.open_sidebar("android-link")
+    elseif action_id == "stop_pairing" then
+        tntron.android.stop_pairing()
+        return
     elseif action_id == "refresh" then
         tntron.android.refresh()
         tntron.ui.toast("Refreshed Bluetooth & PipeWire devices")
@@ -352,13 +394,13 @@ function on_action(_ctx, action_id, val)
         st.cfg.tcp_port = p
         st.port_draft = tostring(p)
         save_and_push_cfg()
-        tntron.ui.toast("Android companion bridge port set to " .. tostring(p))
+        tntron.ui.toast("Phones now link over port " .. tostring(p))
     elseif action_id == "apply_token" then
         local tok = tostring(val or st.token_draft or "")
         st.cfg.auth_token = tok
         st.token_draft = tok
         save_and_push_cfg()
-        tntron.ui.toast(tok == "" and "Pairing PIN cleared" or "Pairing PIN updated")
+        tntron.ui.toast(tok == "" and "PIN removed: new phones get a code" or "PIN saved")
     else
         local src = action_id:match("^src:(.+)$")
         local mp_act = action_id:match("^mp:(.+)$")
@@ -367,6 +409,7 @@ function on_action(_ctx, action_id, val)
         local bt_a2dp = action_id:match("^bta2dp:(.+)$")
         local sink = action_id:match("^sink:(.+)$")
         local bind = action_id:match("^bind:(.+)$")
+        local forget = action_id:match("^forget:(.+)$")
         if src then
             tntron.android.switch_source(src)
         elseif mp_act then
@@ -383,10 +426,13 @@ function on_action(_ctx, action_id, val)
         elseif sink then
             tntron.android.set_sink(sink)
             tntron.ui.toast("Switched PC audio output")
+        elseif forget then
+            tntron.android.forget_phone(forget)
+            return
         elseif bind then
             st.cfg.bind_host = bind
             save_and_push_cfg()
-            tntron.ui.toast("Companion bridge bind host: " .. bind)
+            tntron.ui.toast(bind == "127.0.0.1" and "Only a phone on a USB cable can link now" or "Phones in the same Wi-Fi can link now")
         end
     end
     render()

@@ -2,10 +2,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
 
+use crate::phone::{self, Pairing};
 use crate::storage::AndroidLinkConfig;
 
 pub const A2DP_SOURCE_UUID: &str = "0000110a-0000-1000-8000-00805f9b34fb";
@@ -82,8 +83,29 @@ pub struct AndroidBridgeStatus {
     pub lan_bind: String,
     pub lan_port: u16,
     pub lan_ips: Vec<String>,
+    /// Phones that are linked right now.
     pub android_clients: usize,
     pub last_error: Option<String>,
+    /// Phones that may link without a code.
+    #[serde(default)]
+    pub phones: Vec<LinkedPhoneInfo>,
+    /// The code that is shown for a phone right now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<PairingInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LinkedPhoneInfo {
+    pub id: String,
+    pub name: String,
+    pub since: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct PairingInfo {
+    pub name: String,
+    pub code: String,
+    pub left_sec: u64,
 }
 
 impl Default for AndroidBridgeStatus {
@@ -108,6 +130,8 @@ impl Default for AndroidBridgeStatus {
             lan_ips: Vec::new(),
             android_clients: 0,
             last_error: None,
+            phones: Vec::new(),
+            pairing: None,
         }
     }
 }
@@ -135,6 +159,7 @@ pub struct AndroidBridgeHandle {
     status: Arc<RwLock<AndroidBridgeStatus>>,
     android_clients: Arc<AtomicUsize>,
     cmd_tx: Arc<RwLock<Option<mpsc::Sender<AndroidWorkerCmd>>>>,
+    pairing: Arc<Mutex<Pairing>>,
 }
 
 impl AndroidBridgeHandle {
@@ -153,7 +178,20 @@ impl AndroidBridgeHandle {
             status: Arc::new(RwLock::new(init_status)),
             android_clients: Arc::new(AtomicUsize::new(0)),
             cmd_tx: Arc::new(RwLock::new(None)),
+            pairing: Arc::default(),
         }
+    }
+
+    /// Whether somebody with this key may give orders.
+    pub fn admits(&self, key: &str) -> bool {
+        let cfg = self.config_tx.borrow();
+        let fixed = cfg.auth_token.trim();
+        !key.is_empty() && (phone::same(fixed, key) || cfg.phones.iter().any(|p| phone::same(&p.key, key)))
+    }
+
+    /// The codes this PC shows to link phones.
+    pub(crate) fn pairing(&self) -> std::sync::MutexGuard<'_, Pairing> {
+        self.pairing.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn attach_worker_tx(&self, tx: mpsc::Sender<AndroidWorkerCmd>) {
@@ -177,7 +215,8 @@ impl AndroidBridgeHandle {
             st.lan_bind = cfg.bind_host.clone();
             st.lan_port = cfg.tcp_port;
         }
-        let _ = self.config_tx.send(cfg);
+        // Also when nobody listens yet; a plain `send` would drop it then.
+        self.config_tx.send_replace(cfg);
         self.send_cmd(AndroidWorkerCmd::RefreshNow);
     }
 
@@ -211,6 +250,8 @@ impl AndroidBridgeHandle {
             .map(|g| g.clone())
             .unwrap_or_default();
         snap.android_clients = self.android_clients.load(Ordering::Relaxed);
+        snap.phones = self.config_tx.borrow().phones.iter().map(|p| LinkedPhoneInfo { id: p.id.clone(), name: p.name.clone(), since: p.since }).collect();
+        snap.pairing = self.pairing().shown(Instant::now()).map(|(name, code, left_sec)| PairingInfo { name: name.to_string(), code: code.to_string(), left_sec });
         snap
     }
 

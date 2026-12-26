@@ -20,9 +20,9 @@ fi
 echo "==> Building tntron release binaries..."
 cd "$ROOT_DIR"
 if command -v nix-shell >/dev/null 2>&1 && [ -f "$ROOT_DIR/shell.nix" ] && [ -z "${IN_NIX_SHELL:-}" ]; then
-  nix-shell "$ROOT_DIR/shell.nix" --run "cargo build --release --workspace --offline || cargo build --release --workspace"
+  nix-shell "$ROOT_DIR/shell.nix" --run "cargo build --release --offline || cargo build --release"
 else
-  cargo build --release --workspace --offline || cargo build --release --workspace
+  cargo build --release --offline || cargo build --release
 fi
 
 rm -rf "$STAGE_DIR"
@@ -70,9 +70,7 @@ if [ -d "$HERE/gifs" ]; then
   cp -rn "$HERE/gifs/." "$DATA_DIR/gifs/" 2>/dev/null || cp -r "$HERE/gifs/." "$DATA_DIR/gifs/"
 fi
 
-if [ -d "$HERE/extensions" ]; then
-  cp -rn "$HERE/extensions/." "${XDG_CONFIG_HOME:-$HOME/.config}/tntron/extensions/" 2>/dev/null || true
-fi
+# tntron itself puts its extensions into ~/.config/tntron/extensions when it starts, and renews them.
 
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$APPS_DIR" || true
@@ -114,19 +112,13 @@ fi
 if [ -x "$ROOT_DIR/android-app/gradlew" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d "${ANDROID_HOME}/platforms/android-36" ] && command -v java >/dev/null 2>&1; then
   JAVA_MAJOR="$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -n1)"
   if [ -n "$JAVA_MAJOR" ] && [ "$JAVA_MAJOR" -ge 17 ] && [ "$JAVA_MAJOR" -le 24 ] 2>/dev/null; then
-    echo "==> Building Android companion APK..."
+    echo "==> Building tntron for Android..."
     AAPT2_ARGS=()
     if [ -x "${ANDROID_HOME}/build-tools/36.0.0/aapt2" ]; then
       AAPT2_ARGS+=("-Pandroid.aapt2FromMavenOverride=${ANDROID_HOME}/build-tools/36.0.0/aapt2")
     fi
-    "$ROOT_DIR/android-app/gradlew" -p "$ROOT_DIR/android-app" assembleRelease "${AAPT2_ARGS[@]}" --no-daemon
-    APK_SRC="$(find "$ROOT_DIR/android-app/app/build/outputs/apk/release" -maxdepth 1 -name '*.apk' | head -n1)"
-    if [ -n "$APK_SRC" ]; then
-      APK_DST="$DIST_DIR/tntron-android-remote-1.1.0.apk"
-      cp "$APK_SRC" "$APK_DST"
-      (cd "$DIST_DIR" && sha256sum "$(basename "$APK_DST")" > "$(basename "$APK_DST").sha256")
-    fi
+    "$ROOT_DIR/android-app/build.sh" "$DIST_DIR" "${AAPT2_ARGS[@]}"
   fi
 fi
 
-ls -lh "$DIST_DIR"/${PKG_NAME}* "$DIST_DIR"/tntron-gifs-pack.tar.gz "$DIST_DIR"/tntron-fabric-*.jar "$DIST_DIR"/tntron-android-*.apk 2>/dev/null || true
+ls -lh "$DIST_DIR"/${PKG_NAME}* "$DIST_DIR"/tntron-gifs-pack.tar.gz "$DIST_DIR"/tntron-fabric-*.jar "$DIST_DIR"/tntron-*-android.apk 2>/dev/null || true

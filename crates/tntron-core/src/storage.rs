@@ -601,6 +601,22 @@ pub struct AndroidLinkConfig {
     pub bind_host: String,
     pub tcp_port: u16,
     pub auth_token: String,
+    /// Tells this PC apart from others in the network; made once.
+    pub pc_id: String,
+    /// Phones that were linked with a code.
+    pub phones: Vec<LinkedPhone>,
+}
+
+/// A phone that may give orders without asking for a code again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LinkedPhone {
+    pub id: String,
+    pub name: String,
+    /// What the phone shows from then on. It never leaves this PC in an exported file.
+    pub key: String,
+    /// When it was linked, in Unix seconds.
+    pub since: u64,
 }
 
 impl Default for AndroidLinkConfig {
@@ -611,6 +627,8 @@ impl Default for AndroidLinkConfig {
             bind_host: "0.0.0.0".to_string(),
             tcp_port: 26263,
             auth_token: String::new(),
+            pc_id: String::new(),
+            phones: Vec::new(),
         }
     }
 }
@@ -1052,7 +1070,7 @@ pub fn export_full_tnt_bundle(
     base_dir: &Path,
 ) -> Result<PathBuf, String> {
     let bundle = FullTntBundle {
-        state: state.clone(),
+        state: state.for_sharing(),
         extensions: collect_installed_extensions(extensions_dir),
     };
     let val = serde_json::to_value(&bundle)
@@ -1149,6 +1167,14 @@ impl PersistentState {
             .unwrap_or_default()
     }
 
+    /// A copy for files that may be passed on: the keys of linked phones stay on this PC.
+    pub fn for_sharing(&self) -> Self {
+        let mut s = self.clone();
+        s.android_link.pc_id.clear();
+        s.android_link.phones.clear();
+        s
+    }
+
     /// Atomic save using temp file + rename.
     pub fn save_atomic(&self, path: &Path) -> std::io::Result<()> {
         if let Some(parent) = path.parent() {
@@ -1158,6 +1184,8 @@ impl PersistentState {
         let payload = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         std::fs::write(&tmp, payload)?;
+        // The keys of linked phones are in here, which is nobody else's business.
+        std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         std::fs::rename(&tmp, path)?;
         Ok(())
     }

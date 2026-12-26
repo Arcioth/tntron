@@ -1,0 +1,19 @@
+[package]
+name = "tntron-android"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "The PC's Lua extension engine for the tntron phone app"
+
+[lib]
+name = "tntron_phone"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tntron-core = { path = "../tntron-core" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni-sys = "0.3"

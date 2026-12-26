@@ -1,0 +1,11 @@
+{
+  "id": "tntron.design-panels",
+  "name": "Panels Design",
+  "version": "1.0.0",
+  "api_version": "1.0",
+  "description": "Tidy panels with everything in view, closest to the PC.",
+  "author": "tntron",
+  "main": "main.lua",
+  "permissions": ["designs:register"],
+  "platforms": ["android"]
+}

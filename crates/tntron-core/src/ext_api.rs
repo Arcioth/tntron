@@ -17,6 +17,7 @@ pub const VALID_PERMISSIONS: &[&str] = &[
     "ui:topbar",
     "ui:player_widget",
     "themes:register",
+    "designs:register",
     "storage",
     "notify",
     "network",
@@ -41,6 +42,15 @@ pub struct ExtensionManifest {
     pub permissions: Vec<String>,
     #[serde(default)]
     pub requires: Vec<String>,
+    /// Where the extension works: `pc`, `android`, or both when left out.
+    #[serde(default)]
+    pub platforms: Vec<String>,
+}
+
+impl ExtensionManifest {
+    pub fn runs_on(&self, platform: &str) -> bool {
+        self.platforms.is_empty() || self.platforms.iter().any(|p| p == platform)
+    }
 }
 
 fn default_api_version() -> String {
@@ -203,6 +213,15 @@ pub struct ExtRegisteredTheme {
     pub logo_color: Option<String>,
 }
 
+/// A whole screen design for the phone app. `spec` is what the Lua file described; the app draws it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtRegisteredDesign {
+    pub ext_id: String,
+    pub slug: String,
+    pub label: String,
+    pub spec: serde_json::Value,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExtSlotBadge {
     pub ext_id: String,
@@ -216,7 +235,7 @@ pub struct ExtSlotBadge {
 }
 
 /// Host commands produced by Lua extensions via `tntron.*` SDK calls or returned command tables.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum ExtHostCommand {
     RegisterSidebar {
@@ -270,6 +289,11 @@ pub enum ExtHostCommand {
         accent: String,
         #[serde(default)]
         logo_color: Option<String>,
+    },
+    RegisterDesign {
+        slug: String,
+        label: String,
+        spec: serde_json::Value,
     },
     SetAudioFilter {
         filter: String,
@@ -447,6 +471,10 @@ pub enum ExtHostCommand {
         patch: serde_json::Value,
     },
     AndroidRefresh,
+    AndroidForgetPhone {
+        id: String,
+    },
+    AndroidStopPairing,
     AndroidBtConnect {
         device_path: String,
     },
@@ -478,7 +506,7 @@ pub enum ExtHostCommand {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ExtensionCardInfo {
     pub id: String,
     pub name: String,
@@ -488,11 +516,13 @@ pub struct ExtensionCardInfo {
     pub permissions: Vec<String>,
     pub requires: Vec<String>,
     pub used_by: Vec<String>,
+    pub platforms: Vec<String>,
     pub enabled: bool,
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtPlaybackCtx {
     pub playing: bool,
     pub paused: bool,
@@ -527,7 +557,8 @@ pub struct ExtPlaybackCtx {
     pub lifetime_plays: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtTrackSummary {
     pub title: String,
     pub artist: String,
@@ -542,7 +573,8 @@ pub struct ExtTrackSummary {
     pub channels: Option<u8>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtFolderSummary {
     pub name: String,
     pub path: String,
@@ -550,7 +582,8 @@ pub struct ExtFolderSummary {
     pub total_duration_sec: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtLibraryCtx {
     pub current_dir: String,
     pub tracks: Vec<ExtTrackSummary>,

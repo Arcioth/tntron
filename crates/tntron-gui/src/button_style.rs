@@ -88,7 +88,8 @@ pub fn compute_button_style(
 ) -> button::Style {
     let pack = active_pack();
     if !pack_applies(&pack, kind) {
-        let bg = if active {
+        // A glyph that is on shows it by its own colour; on a disc of the same colour it would vanish.
+        let bg = if active && kind != ButtonKind::Glyph {
             theme.accent
         } else if hovered {
             hover_bg
@@ -576,6 +577,32 @@ fn hsl_to_rgb(h_deg: f32, s: f32, l: f32) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_active_glyph_stays_visible() {
+        let theme = crate::theme::resolve_theme("openify", &[]);
+        for enabled in [false, true] {
+            set_active_pack(&ButtonPackConfig { enabled, apply_glyphs: true, ..Default::default() });
+            for hovered in [false, true] {
+                // What `glyph_button` asks for when a star or the repeat button is on.
+                let style = compute_button_style(
+                    ButtonKind::Glyph,
+                    true,
+                    hovered,
+                    Color::TRANSPARENT,
+                    theme.card_hover,
+                    theme.accent,
+                    Color::TRANSPARENT,
+                    999.0,
+                    &theme,
+                );
+                if let Some(Background::Color(bg)) = style.background {
+                    assert_ne!(bg, style.text_color, "pack {enabled}, hovered {hovered}");
+                }
+            }
+        }
+        set_active_pack(&ButtonPackConfig::default());
+    }
 
     #[test]
     fn test_button_pack_selective_crop_and_reactive_hover() {

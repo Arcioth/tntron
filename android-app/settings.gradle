@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "tntron-android"
+rootProject.name = "tntron"
 include(":app")

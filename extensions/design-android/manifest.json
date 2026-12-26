@@ -1,0 +1,11 @@
+{
+  "id": "tntron.design-android",
+  "name": "Android Design",
+  "version": "1.0.0",
+  "api_version": "1.0",
+  "description": "Soft shapes and big buttons, like the rest of your phone.",
+  "author": "tntron",
+  "main": "main.lua",
+  "permissions": ["designs:register"],
+  "platforms": ["android"]
+}

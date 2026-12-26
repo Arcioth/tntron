@@ -74,36 +74,35 @@ local function render(ctx)
     local ch_str = (pb and pb.channels) and (tostring(pb.channels) .. "ch") or "—"
     local lyric_str = (pb and pb.lyric and pb.lyric ~= "") and pb.lyric or "—"
 
-    tntron.ui.register_sidebar({
-        id = "song-details",
-        label = "BPM & Info",
-        icon = "gauge",
-        widgets = {
-            tntron.ui.heading((pb and pb.title ~= "") and pb.title or "No Track Playing"),
-            tntron.ui.text((pb and pb.artist ~= "") and (pb.artist .. " · " .. (pb.album or "")) or "Play any track to inspect acoustic telemetry.", true),
-            tntron.ui.row({
-                tntron.ui.badge("Tempo: " .. bpm_str, { icon = "clock", accent = bpm ~= nil }),
-                tntron.ui.badge("Beat: " .. beat_ms, {}),
-                tntron.ui.badge("Peak: " .. peak_str, {}),
-            }),
-            tntron.ui.progress("Track Energy", energy_pct, 100),
-            tntron.ui.text(string.format("Stream: %s  |  %s  |  %s  |  %s", codec_str, br_str, sr_str, ch_str), true),
-            tntron.ui.text("Current Lyric: " .. lyric_str, true),
-            tntron.ui.heading("Tap Tempo / BPM Override"),
-            tntron.ui.row({
-                tntron.ui.button("tap_bpm", "Tap Beat", { icon = "play", accent = true }),
-                tntron.ui.button("clear_bpm", "Auto BPM", { active = st.manual_bpm == nil }),
-            }),
-            tntron.ui.heading("Reactive Output Bindings"),
-            tntron.ui.toggle("bind_spatial", "Bind BPM -> 8D Spatial Orbit (" .. orbit_preview .. ")", st.bind_spatial),
-            tntron.ui.row({
-                tntron.ui.button("div:0.0625", "1/16 Beat", { active = math.abs(st.spatial_div - 0.0625) < 0.005 }),
-                tntron.ui.button("div:0.125",  "1/8 Beat",  { active = math.abs(st.spatial_div - 0.125) < 0.005 }),
-                tntron.ui.button("div:0.25",   "1/4 Beat",  { active = math.abs(st.spatial_div - 0.25) < 0.005 }),
-            }),
-            tntron.ui.toggle("bind_daeboard", "Bind Energy & BPM -> Daeboard RGB", st.bind_daeboard),
-        },
-    })
+    local widgets = {
+        tntron.ui.heading((pb and pb.title ~= "") and pb.title or "No Track Playing"),
+        tntron.ui.text((pb and pb.artist ~= "") and (pb.artist .. " · " .. (pb.album or "")) or "Play any track to inspect acoustic telemetry.", true),
+        tntron.ui.row({
+            tntron.ui.badge("Tempo: " .. bpm_str, { icon = "clock", accent = bpm ~= nil }),
+            tntron.ui.badge("Beat: " .. beat_ms, {}),
+            tntron.ui.badge("Peak: " .. peak_str, {}),
+        }),
+        tntron.ui.progress("Track Energy", energy_pct, 100),
+        tntron.ui.text(string.format("Stream: %s  |  %s  |  %s  |  %s", codec_str, br_str, sr_str, ch_str), true),
+        tntron.ui.text("Current Lyric: " .. lyric_str, true),
+        tntron.ui.heading("Tap Tempo / BPM Override"),
+        tntron.ui.row({
+            tntron.ui.button("tap_bpm", "Tap Beat", { icon = "play", accent = true }),
+            tntron.ui.button("clear_bpm", "Auto BPM", { active = st.manual_bpm == nil }),
+        }),
+        tntron.ui.heading("Reactive Output Bindings"),
+        tntron.ui.toggle("bind_spatial", "Bind BPM -> 8D Spatial Orbit (" .. orbit_preview .. ")", st.bind_spatial),
+        tntron.ui.row({
+            tntron.ui.button("div:0.0625", "1/16 Beat", { active = math.abs(st.spatial_div - 0.0625) < 0.005 }),
+            tntron.ui.button("div:0.125",  "1/8 Beat",  { active = math.abs(st.spatial_div - 0.125) < 0.005 }),
+            tntron.ui.button("div:0.25",   "1/4 Beat",  { active = math.abs(st.spatial_div - 0.25) < 0.005 }),
+        }),
+    }
+    -- The lights of a keyboard are only within reach of a PC.
+    if tntron.platform ~= "android" then
+        table.insert(widgets, tntron.ui.toggle("bind_daeboard", "Bind Energy & BPM -> Daeboard RGB", st.bind_daeboard))
+    end
+    tntron.ui.register_sidebar({ id = "song-details", label = "BPM & Info", icon = "gauge", widgets = widgets })
 end
 
 function on_load(ctx)

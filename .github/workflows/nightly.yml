@@ -15,7 +15,9 @@ permissions:
 
 jobs:
   build-nightly:
-    runs-on: ubuntu-latest
+    # A program that is built here runs on this system and on newer ones, but not on older ones. With
+    # `ubuntu-latest` releases stopped starting on Ubuntu 24.04, Debian 13 and the like.
+    runs-on: ubuntu-24.04
     env:
       RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
     steps:
@@ -47,7 +49,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ubuntu-24.04-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Cache Gradle packages
         uses: actions/cache@v4
@@ -87,33 +89,52 @@ jobs:
           (cd dist && sha256sum "$(basename "$MOD_JAR")" > "$(basename "$MOD_JAR").sha256")
           ls -lh dist/tntron-fabric-*.jar
 
-      - name: Setup Java 21 for Android companion APK
+      - name: Setup Java 21 for tntron on Android
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Build Android companion APK
+      # A phone only installs an update that is signed with the same key as the app it has. Without the permanent
+      # key (android-app/make-key.sh) a test key signs. GitHub keeps that one only for a while; after that, the old
+      # version has to be uninstalled before an update.
+      - name: Keep the test key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-test-key-1
+
+      - name: Build tntron for Android
+        env:
+          KEY_FILE: ${{ secrets.TNTRON_KEY_FILE }}
+          TNTRON_KEYSTORE_PASSWORD: ${{ secrets.TNTRON_KEY_PASSWORD }}
         run: |
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
-          chmod +x android-app/gradlew
-          ./android-app/gradlew -p android-app assembleRelease --no-daemon
-          mkdir -p dist
-          APK_SRC=$(find android-app/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n1)
-          if [ -z "$APK_SRC" ]; then
-            echo "ERROR: Built Android APK not found" >&2
-            exit 1
+          if [ -n "$KEY_FILE" ]; then
+            printf %s "$KEY_FILE" | base64 -d > "$RUNNER_TEMP/key.p12"
+            export TNTRON_KEYSTORE="$RUNNER_TEMP/key.p12"
+          else
+            echo "::notice::The APK is signed with a test key, because there is no permanent one. See android-app/make-key.sh"
           fi
-          APK_DST="dist/tntron-android-remote-1.1.0.apk"
-          cp "$APK_SRC" "$APK_DST"
-          (cd dist && sha256sum "$(basename "$APK_DST")" > "$(basename "$APK_DST").sha256")
-          ls -lh "$APK_DST"
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
+          android-app/build.sh dist
+
+      # The rolling release keeps files whose names are not built any more, so APKs of older versions
+      # would stay next to the new one.
+      - name: Take older APKs out of the rolling release
+        if: env.RELEASE_TAG == 'nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls dist/tntron-*-android.apk 2>/dev/null || exit 0
+          gh release view nightly --json assets --jq '.assets[].name' 2>/dev/null | grep -E '^tntron-(android-remote-.*|.*-android)\.apk(\.sha256)?$' | while read -r NAME; do
+            [ -e "dist/$NAME" ] || gh release delete-asset nightly "$NAME" --yes
+          done
 
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: ${{ env.RELEASE_TAG == 'nightly' && 'Nightly Build (with GIFs, Extensions, Fabric 26.2 Mod & Android APK)' || format('tntron {0}', env.RELEASE_TAG) }}
+          name: ${{ env.RELEASE_TAG == 'nightly' && 'Nightly Build (Linux with GIFs & Extensions, Android, Fabric 26.2 Mod)' || format('tntron {0}', env.RELEASE_TAG) }}
           prerelease: ${{ env.RELEASE_TAG == 'nightly' }}
           generate_release_notes: ${{ env.RELEASE_TAG != 'nightly' }}
           files: |
@@ -122,5 +143,5 @@ jobs:
             dist/tntron-gifs-pack.tar.gz
             dist/tntron-fabric-*.jar
             dist/tntron-fabric-*.sha256
-            dist/tntron-android-*.apk
-            dist/tntron-android-*.sha256
+            dist/tntron-*-android.apk
+            dist/tntron-*-android.apk.sha256

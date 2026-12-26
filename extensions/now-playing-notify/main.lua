@@ -34,7 +34,7 @@ local function render(pb)
             tntron.ui.row({
                 tntron.ui.button("send_now", "Send Notification", { icon = "bell", accent = true }),
             }),
-            tntron.ui.toggle("desktop_toggle", "Notify desktop via notify-send on track change", st.desktop_enabled),
+            tntron.ui.toggle("desktop_toggle", tntron.platform == "android" and "Show a notification when the song changes" or "Notify desktop via notify-send on track change", st.desktop_enabled),
         },
     })
 end

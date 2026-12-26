@@ -17,6 +17,7 @@ use crate::android::{AndroidBridgeHandle, AndroidBridgeStatus};
 use crate::clock::PlayState;
 use crate::engine::{CoreCommand, CoreState};
 use crate::library::format_mmss;
+use crate::phone::{self, PcHello};
 use crate::storage::{ButtonPackConfig, MinecraftLinkConfig};
 
 pub fn default_socket_path() -> PathBuf {
@@ -118,6 +119,34 @@ pub struct IpcLibraryData {
     pub folders: Vec<IpcLibraryFolder>,
     pub tracks: Vec<IpcLibraryTrack>,
     pub total_tracks: usize,
+    /// Whether more songs match than fit into this answer; ask again with an `offset`.
+    #[serde(default)]
+    pub more: bool,
+    /// Whether titles and lengths of some of these songs are still being read; ask again in a second.
+    #[serde(default)]
+    pub pending: bool,
+    /// The music folder, and how many songs lie in it without a folder of their own.
+    #[serde(default)]
+    pub root: String,
+    #[serde(default)]
+    pub loose: usize,
+}
+
+/// One line of the lyrics, with its translation when there is one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct IpcLyricLine {
+    /// Seconds.
+    pub time: f64,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub translated: String,
+}
+
+/// The last thing that went wrong on this PC, so that a phone can say it too.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PcTrouble {
+    pub id: u64,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -532,6 +561,11 @@ pub struct TntronStatus {
     pub mc_notice: Option<McNotice>,
     #[serde(default)]
     pub ui_style: HostUiStyle,
+    /// The page a streamed song came from; `track_path` only works on this PC and for a few hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<PcTrouble>,
 }
 
 impl TntronStatus {
@@ -725,6 +759,8 @@ impl TntronStatus {
             mc_link_enabled: state.persisted.minecraft_link.enabled,
             mc_notice: state.mc_bridge.latest_notice(),
             ui_style: HostUiStyle::from_state(state),
+            page: state.stream_page(),
+            trouble: state.toasts.iter().rev().find(|t| t.is_error).map(|t| PcTrouble { id: t.id, text: t.message.clone() }),
         }
     }
 }
@@ -745,17 +781,54 @@ pub enum IpcQueryKind {
         query: Option<String>,
         folder: Option<String>,
         limit: Option<usize>,
+        offset: Option<usize>,
+        favorites: bool,
+        here: bool,
     },
     GetThemes,
     GetExtensions,
     GetCover,
     GetAndroidStatus,
+    GetLyrics,
+    PlayYoutube {
+        url: String,
+        title: Option<String>,
+        artist: Option<String>,
+        position: Option<f64>,
+    },
+    Pair { id: String, name: String },
+    PairCode { id: String, code: String },
+    /// A key without a code, for a phone that is already paired over Bluetooth.
+    PhoneKey { id: String, name: String },
+    Unlink { key: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum IpcCommand {
     Auth { token: String },
+    /// Who is there and what can it do? Answered before a key is shown.
+    Hello,
+    /// A phone wants to be linked. This PC shows a code, and `pair_code` brings it back.
+    Pair {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        name: String,
+    },
+    PairCode {
+        #[serde(default)]
+        id: String,
+        code: String,
+    },
+    PhoneKey {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        name: String,
+    },
+    /// The phone does not want its key any more.
+    Unlink,
     Play,
     Pause,
     Toggle,
@@ -790,7 +863,24 @@ pub enum IpcCommand {
     SetTheme { slug: String },
     ToggleHideUi,
     Rescan,
-    PlayPath { path: String },
+    PlayPath {
+        path: String,
+        /// Where to start, in seconds.
+        position: Option<f64>,
+    },
+    /// Plays these songs as a list, beginning with `start`.
+    PlayList {
+        paths: Vec<String>,
+        start: Option<String>,
+        shuffle: Option<bool>,
+    },
+    /// Plays a YouTube page, as long as `yt-dlp` is installed.
+    PlayYoutube {
+        url: String,
+        title: Option<String>,
+        artist: Option<String>,
+        position: Option<f64>,
+    },
     PlayFolder {
         path: String,
         shuffle: Option<bool>,
@@ -809,7 +899,14 @@ pub enum IpcCommand {
         query: Option<String>,
         folder: Option<String>,
         limit: Option<usize>,
+        offset: Option<usize>,
+        /// Only the songs with a star.
+        favorites: Option<bool>,
+        /// Only what is in `folder` itself, not in the folders inside it.
+        here: Option<bool>,
     },
+    /// All lines of the lyrics that are shown right now.
+    GetLyrics,
     GetThemes,
     GetExtensions,
     ToggleExtension { id: String },
@@ -868,6 +965,105 @@ pub struct IpcResponse {
     pub android: Option<AndroidBridgeStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hello: Option<PcHello>,
+    /// The key a phone uses from now on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics: Option<Vec<IpcLyricLine>>,
+}
+
+impl IpcResponse {
+    pub fn fine() -> Self {
+        Self { ok: true, ..Default::default() }
+    }
+
+    pub fn refuse(why: impl Into<String>) -> Self {
+        Self { ok: false, error: Some(why.into()), ..Default::default() }
+    }
+}
+
+/// Who may give orders on a connection.
+#[derive(Clone)]
+struct Door {
+    /// The PC's own socket, or a phone on a cable: nobody is asked.
+    open: bool,
+    /// The one key for connections that have nothing to do with phones.
+    key: String,
+    /// Phones bring their own keys, and may ask to be linked.
+    phones: Option<AndroidBridgeHandle>,
+}
+
+impl Door {
+    fn open() -> Self {
+        Self { open: true, key: String::new(), phones: None }
+    }
+
+    fn with_key(key: String) -> Self {
+        Self { open: key.trim().is_empty(), key, phones: None }
+    }
+
+    /// A phone on a USB cable comes from this PC itself and needs no key, unless one was set by hand.
+    fn for_phones(phones: AndroidBridgeHandle, from: std::net::IpAddr) -> Self {
+        let open = from.to_canonical().is_loopback() && phones.config_snapshot().auth_token.trim().is_empty();
+        Self { open, key: String::new(), phones: Some(phones) }
+    }
+
+    fn lets_in(&self, key: &str) -> bool {
+        self.open || self.phones.as_ref().map_or_else(|| phone::same(&self.key, key), |p| p.admits(key))
+    }
+}
+
+/// Counts a phone as linked for as long as this lives.
+struct Linked(AndroidBridgeHandle);
+
+impl Linked {
+    fn new(phones: &AndroidBridgeHandle) -> Self {
+        phones.inc_clients();
+        Self(phones.clone())
+    }
+}
+
+impl Drop for Linked {
+    fn drop(&mut self) {
+        self.0.dec_clients();
+    }
+}
+
+/// Commands that are questions to the core and bring back more than a status.
+fn question(req: &IpcCommand) -> Option<IpcQueryKind> {
+    Some(match req.clone() {
+        IpcCommand::GetLibrary { query, folder, limit, offset, favorites, here } => IpcQueryKind::GetLibrary {
+            query,
+            folder,
+            limit,
+            offset,
+            favorites: favorites.unwrap_or(false),
+            here: here.unwrap_or(false),
+        },
+        IpcCommand::GetThemes => IpcQueryKind::GetThemes,
+        IpcCommand::GetExtensions => IpcQueryKind::GetExtensions,
+        IpcCommand::GetCover => IpcQueryKind::GetCover,
+        IpcCommand::GetAndroidStatus => IpcQueryKind::GetAndroidStatus,
+        IpcCommand::GetLyrics => IpcQueryKind::GetLyrics,
+        IpcCommand::PlayYoutube { url, title, artist, position } => IpcQueryKind::PlayYoutube { url, title, artist, position },
+        _ => return None,
+    })
+}
+
+async fn ask_core(cmd_tx: &mpsc::Sender<CoreCommand>, req: IpcQueryKind) -> IpcResponse {
+    let (tx, rx) = oneshot::channel();
+    let _ = cmd_tx
+        .send(CoreCommand::IpcQuery {
+            req,
+            reply: Arc::new(std::sync::Mutex::new(Some(tx))),
+        })
+        .await;
+    match tokio::time::timeout(Duration::from_secs(2), rx).await {
+        Ok(Ok(resp)) => resp,
+        _ => IpcResponse::refuse("tntron is busy"),
+    }
 }
 
 pub fn encode_base64(input: &[u8]) -> String {
@@ -919,7 +1115,7 @@ pub async fn run_ipc_server(
                 status_rx,
                 sub_rx,
                 mc_bridge,
-                String::new(),
+                Door::open(),
             )
             .await;
         });
@@ -980,7 +1176,7 @@ pub async fn run_mc_tcp_server(
                             tokio::spawn(async move {
                                 bridge.inc_clients();
                                 let (read_half, write_half) = stream.into_split();
-                                let token = bridge.config_snapshot().auth_token;
+                                let door = Door::with_key(bridge.config_snapshot().auth_token);
                                 let _ = handle_client(
                                     read_half,
                                     write_half,
@@ -988,7 +1184,7 @@ pub async fn run_mc_tcp_server(
                                     status_rx,
                                     sub_rx,
                                     bridge.clone(),
-                                    token,
+                                    door,
                                 ).await;
                                 bridge.dec_clients();
                             });
@@ -1014,6 +1210,7 @@ pub async fn run_mc_tcp_server(
 }
 
 pub async fn run_android_tcp_server(
+    music_root: PathBuf,
     cmd_tx: mpsc::Sender<CoreCommand>,
     status_rx: watch::Receiver<TntronStatus>,
     broadcast_tx: broadcast::Sender<TntronStatus>,
@@ -1059,17 +1256,20 @@ pub async fn run_android_tcp_server(
             tokio::select! {
                 accepted = listener.accept() => {
                     match accepted {
-                        Ok((stream, _)) => {
+                        Ok((stream, from)) => {
                             let _ = stream.set_nodelay(true);
                             let cmd_tx = cmd_tx.clone();
                             let status_rx = status_rx.clone();
                             let sub_rx = broadcast_tx.subscribe();
                             let mcb = mc_bridge.clone();
-                            let ab = android_bridge.clone();
+                            let door = Door::for_phones(android_bridge.clone(), from.ip());
+                            let root = music_root.clone();
                             tokio::spawn(async move {
-                                ab.inc_clients();
+                                if phone::is_http(&stream).await {
+                                    let _ = phone::serve_http(stream, root, |key| door.lets_in(key)).await;
+                                    return;
+                                }
                                 let (read_half, write_half) = stream.into_split();
-                                let token = ab.config_snapshot().auth_token;
                                 let _ = handle_client(
                                     read_half,
                                     write_half,
@@ -1077,9 +1277,8 @@ pub async fn run_android_tcp_server(
                                     status_rx,
                                     sub_rx,
                                     mcb,
-                                    token,
+                                    door,
                                 ).await;
-                                ab.dec_clients();
                             });
                         }
                         Err(e) => {
@@ -1092,8 +1291,9 @@ pub async fn run_android_tcp_server(
                     if res.is_err() {
                         return;
                     }
+                    // A phone more or less is no reason to open the door anew.
                     let next = cfg_rx.borrow().clone();
-                    if next != cfg {
+                    if (next.enabled, next.lan_enabled, next.tcp_port, &next.bind_host) != (cfg.enabled, cfg.lan_enabled, cfg.tcp_port, &cfg.bind_host) {
                         break;
                     }
                 }
@@ -1147,8 +1347,9 @@ pub async fn run_android_bt_rfcomm_server(
                             let sub_rx = broadcast_tx.subscribe();
                             let mcb = mc_bridge.clone();
                             let ab = android_bridge.clone();
+                            let peer = rfcomm_peer(&client_fd);
+                            let bonded = peer.is_some_and(|a| ab.status_snapshot().devices.iter().any(|d| d.paired && d.address.eq_ignore_ascii_case(&a)));
                             tokio::spawn(async move {
-                                ab.inc_clients();
                                 if let Ok(stream) = RfcommStream::new(client_fd) {
                                     let (read_half, write_half) = tokio::io::split(stream);
                                     let _ = handle_multiplexed_client(
@@ -1158,9 +1359,10 @@ pub async fn run_android_bt_rfcomm_server(
                                         status_rx,
                                         sub_rx,
                                         mcb,
+                                        ab,
+                                        bonded,
                                     ).await;
                                 }
-                                ab.dec_clients();
                             });
                         }
                         Err(e) => {
@@ -1221,6 +1423,14 @@ fn bind_rfcomm_listener(channel: u8) -> std::io::Result<AsyncFd<OwnedFd>> {
         }
         Ok(AsyncFd::register(owned)?)
     }
+}
+
+/// The Bluetooth address of whoever is at the other end.
+fn rfcomm_peer(fd: &OwnedFd) -> Option<String> {
+    let mut addr: SockAddrRc = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<SockAddrRc>() as libc::socklen_t;
+    let ok = unsafe { libc::getpeername(fd.as_raw_fd(), (&raw mut addr).cast::<libc::sockaddr>(), &raw mut len) } == 0;
+    ok.then(|| addr.rc_bdaddr.iter().rev().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":"))
 }
 
 async fn accept_rfcomm(listener: &AsyncFd<OwnedFd>) -> std::io::Result<OwnedFd> {
@@ -1349,7 +1559,10 @@ async fn handle_multiplexed_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     status_rx: watch::Receiver<TntronStatus>,
     mut sub_rx: broadcast::Receiver<TntronStatus>,
     mc_bridge: McBridgeHandle,
+    phones: AndroidBridgeHandle,
+    bonded: bool,
 ) -> anyhow::Result<()> {
+    let _linked = Linked::new(&phones);
     let init = { serde_json::to_string(&*status_rx.borrow())? };
     write_half.write_all(init.as_bytes()).await?;
     write_half.write_all(b"\n").await?;
@@ -1417,28 +1630,27 @@ async fn handle_multiplexed_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     continue;
                 }
 
-                if let Some(q) = match &req {
-                    IpcCommand::GetLibrary { query, folder, limit } => Some(IpcQueryKind::GetLibrary {
-                        query: query.clone(),
-                        folder: folder.clone(),
-                        limit: *limit,
-                    }),
-                    IpcCommand::GetThemes => Some(IpcQueryKind::GetThemes),
-                    IpcCommand::GetExtensions => Some(IpcQueryKind::GetExtensions),
-                    IpcCommand::GetCover => Some(IpcQueryKind::GetCover),
-                    IpcCommand::GetAndroidStatus => Some(IpcQueryKind::GetAndroidStatus),
-                    _ => None,
-                } {
-                    let (tx, rx) = oneshot::channel();
-                    let _ = cmd_tx
-                        .send(CoreCommand::IpcQuery {
-                            req: q,
-                            reply: Arc::new(std::sync::Mutex::new(Some(tx))),
-                        })
-                        .await;
-                    if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(2), rx).await {
-                        send_response(&mut write_half, &resp).await?;
+                let answer = match &req {
+                    IpcCommand::Hello => {
+                        let mut hello = PcHello::new(&phones.config_snapshot(), false);
+                        if bonded {
+                            hello.can.push("key".into());
+                        }
+                        Some(IpcResponse { hello: Some(hello), ..IpcResponse::fine() })
                     }
+                    IpcCommand::PhoneKey { id, name } if bonded => {
+                        Some(ask_core(&cmd_tx, IpcQueryKind::PhoneKey { id: id.clone(), name: name.clone() }).await)
+                    }
+                    IpcCommand::Pair { .. } | IpcCommand::PairCode { .. } | IpcCommand::PhoneKey { .. } | IpcCommand::Unlink => {
+                        Some(IpcResponse::refuse("not over Bluetooth"))
+                    }
+                    _ => match question(&req) {
+                        Some(q) => Some(ask_core(&cmd_tx, q).await),
+                        None => None,
+                    },
+                };
+                if let Some(resp) = answer {
+                    send_response(&mut write_half, &resp).await?;
                     continue;
                 }
 
@@ -1568,66 +1780,68 @@ async fn handle_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     status_rx: watch::Receiver<TntronStatus>,
     mut sub_rx: broadcast::Receiver<TntronStatus>,
     mc_bridge: McBridgeHandle,
-    expected_token: String,
+    door: Door,
 ) -> anyhow::Result<()> {
     let mut lines = BufReader::new(read_half).lines();
-    let mut authed = expected_token.trim().is_empty();
+    // The key that was shown last. It is looked at before every order, so taking a phone off the
+    // list also ends the connections it has.
+    let mut key = String::new();
 
     while let Some(line) = lines.next_line().await? {
         if line.trim().is_empty() {
             continue;
         }
         let Ok(req) = serde_json::from_str::<IpcCommand>(&line) else {
-            send_response(
-                &mut write_half,
-                &IpcResponse {
-                    ok: false,
-                    error: Some("invalid command JSON".into()),
-                    ..Default::default()
-                },
-            )
-            .await?;
+            // A web page can make a browser post something here. Its headers come first, and that is
+            // where it ends.
+            if line.contains(" HTTP/1") {
+                return Ok(());
+            }
+            send_response(&mut write_half, &IpcResponse::refuse("invalid command JSON")).await?;
             continue;
         };
 
         if let IpcCommand::Auth { token } = req {
-            if expected_token.trim().is_empty() || token == expected_token {
-                authed = true;
+            if door.lets_in(&token) {
+                key = token;
                 let st = status_rx.borrow().clone();
-                send_response(
-                    &mut write_half,
-                    &IpcResponse {
-                        ok: true,
-                        status: Some(st),
-                        message: Some("authenticated".into()),
-                        ..Default::default()
-                    },
-                )
-                .await?;
+                let resp = IpcResponse {
+                    status: Some(st),
+                    message: Some("authenticated".into()),
+                    ..IpcResponse::fine()
+                };
+                send_response(&mut write_half, &resp).await?;
             } else {
-                send_response(
-                    &mut write_half,
-                    &IpcResponse {
-                        ok: false,
-                        error: Some("invalid auth token".into()),
-                        ..Default::default()
-                    },
-                )
-                .await?;
+                // Guessing takes time.
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                send_response(&mut write_half, &IpcResponse::refuse("invalid auth token")).await?;
             }
             continue;
         }
 
-        if !authed {
-            send_response(
-                &mut write_half,
-                &IpcResponse {
-                    ok: false,
-                    error: Some("authentication required".into()),
-                    ..Default::default()
-                },
-            )
-            .await?;
+        if let Some(phones) = &door.phones {
+            let answer = match &req {
+                IpcCommand::Hello => Some(IpcResponse {
+                    hello: Some(PcHello::new(&phones.config_snapshot(), !door.lets_in(&key))),
+                    ..IpcResponse::fine()
+                }),
+                IpcCommand::Pair { id, name } => {
+                    Some(ask_core(&cmd_tx, IpcQueryKind::Pair { id: id.clone(), name: name.clone() }).await)
+                }
+                IpcCommand::PairCode { id, code } => {
+                    Some(ask_core(&cmd_tx, IpcQueryKind::PairCode { id: id.clone(), code: code.clone() }).await)
+                }
+                IpcCommand::Unlink => Some(ask_core(&cmd_tx, IpcQueryKind::Unlink { key: key.clone() }).await),
+                _ => None,
+            };
+            if let Some(resp) = answer {
+                send_response(&mut write_half, &resp).await?;
+                continue;
+            }
+        }
+
+        if !door.lets_in(&key) {
+            send_response(&mut write_half, &IpcResponse::refuse("authentication required")).await?;
             continue;
         }
 
@@ -1643,12 +1857,16 @@ async fn handle_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
         }
 
         if matches!(req, IpcCommand::Subscribe) {
+            let _linked = door.phones.as_ref().map(Linked::new);
             let init = { serde_json::to_string(&*status_rx.borrow())? };
             write_half.write_all(init.as_bytes()).await?;
             write_half.write_all(b"\n").await?;
             loop {
                 match sub_rx.recv().await {
                     Ok(st) => {
+                        if !door.lets_in(&key) {
+                            break;
+                        }
                         let msg = serde_json::to_string(&st)?;
                         if write_half.write_all(msg.as_bytes()).await.is_err()
                             || write_half.write_all(b"\n").await.is_err()
@@ -1663,135 +1881,34 @@ async fn handle_client<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
             return Ok(());
         }
 
+        if let Some(q) = question(&req) {
+            let resp = ask_core(&cmd_tx, q).await;
+            send_response(&mut write_half, &resp).await?;
+            continue;
+        }
+
         match req {
-            IpcCommand::GetLibrary {
-                query,
-                folder,
-                limit,
-            } => {
-                let (tx, rx) = oneshot::channel();
-                let _ = cmd_tx
-                    .send(CoreCommand::IpcQuery {
-                        req: IpcQueryKind::GetLibrary {
-                            query,
-                            folder,
-                            limit,
-                        },
-                        reply: Arc::new(std::sync::Mutex::new(Some(tx))),
-                    })
-                    .await;
-                if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(2), rx).await {
-                    send_response(&mut write_half, &resp).await?;
-                }
-                continue;
-            }
-            IpcCommand::GetThemes => {
-                let (tx, rx) = oneshot::channel();
-                let _ = cmd_tx
-                    .send(CoreCommand::IpcQuery {
-                        req: IpcQueryKind::GetThemes,
-                        reply: Arc::new(std::sync::Mutex::new(Some(tx))),
-                    })
-                    .await;
-                if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(2), rx).await {
-                    send_response(&mut write_half, &resp).await?;
-                }
-                continue;
-            }
-            IpcCommand::GetExtensions => {
-                let (tx, rx) = oneshot::channel();
-                let _ = cmd_tx
-                    .send(CoreCommand::IpcQuery {
-                        req: IpcQueryKind::GetExtensions,
-                        reply: Arc::new(std::sync::Mutex::new(Some(tx))),
-                    })
-                    .await;
-                if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(2), rx).await {
-                    send_response(&mut write_half, &resp).await?;
-                }
-                continue;
-            }
-            IpcCommand::GetCover => {
-                let (tx, rx) = oneshot::channel();
-                let _ = cmd_tx
-                    .send(CoreCommand::IpcQuery {
-                        req: IpcQueryKind::GetCover,
-                        reply: Arc::new(std::sync::Mutex::new(Some(tx))),
-                    })
-                    .await;
-                if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(2), rx).await {
-                    send_response(&mut write_half, &resp).await?;
-                }
-                continue;
-            }
-            IpcCommand::GetAndroidStatus => {
-                let (tx, rx) = oneshot::channel();
-                let _ = cmd_tx
-                    .send(CoreCommand::IpcQuery {
-                        req: IpcQueryKind::GetAndroidStatus,
-                        reply: Arc::new(std::sync::Mutex::new(Some(tx))),
-                    })
-                    .await;
-                if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(2), rx).await {
-                    send_response(&mut write_half, &resp).await?;
-                }
-                continue;
-            }
             IpcCommand::McTelemetry(telemetry) => {
                 mc_bridge.record_telemetry(telemetry.clone());
                 let _ = cmd_tx.send(CoreCommand::McTelemetry(telemetry)).await;
-                let st = status_rx.borrow().clone();
-                send_response(
-                    &mut write_half,
-                    &IpcResponse {
-                        ok: true,
-                        status: Some(st),
-                        ..Default::default()
-                    },
-                )
-                .await?;
-                continue;
             }
             IpcCommand::McEvent { event, detail } => {
                 mc_bridge.record_command();
-                let _ = cmd_tx
-                    .send(CoreCommand::McEvent { event, detail })
-                    .await;
-                let st = status_rx.borrow().clone();
-                send_response(
-                    &mut write_half,
-                    &IpcResponse {
-                        ok: true,
-                        status: Some(st),
-                        ..Default::default()
-                    },
-                )
-                .await?;
-                continue;
+                let _ = cmd_tx.send(CoreCommand::McEvent { event, detail }).await;
             }
-            _ => {}
-        }
-
-        if !matches!(req, IpcCommand::Status) {
-            mc_bridge.record_command();
-        }
-
-        let current_track_path = status_rx.borrow().track_path.clone();
-        let core_cmds = translate_ipc_command(req, &current_track_path);
-        for c in core_cmds {
-            let _ = cmd_tx.send(c).await;
+            req => {
+                if !matches!(req, IpcCommand::Status) {
+                    mc_bridge.record_command();
+                }
+                let current_track_path = status_rx.borrow().track_path.clone();
+                for c in translate_ipc_command(req, &current_track_path) {
+                    let _ = cmd_tx.send(c).await;
+                }
+            }
         }
 
         let st = status_rx.borrow().clone();
-        send_response(
-            &mut write_half,
-            &IpcResponse {
-                ok: true,
-                status: Some(st),
-                ..Default::default()
-            },
-        )
-        .await?;
+        send_response(&mut write_half, &IpcResponse { status: Some(st), ..IpcResponse::fine() }).await?;
     }
 
     Ok(())
@@ -1883,7 +2000,15 @@ fn translate_ipc_command(req: IpcCommand, current_track_path: &str) -> Vec<CoreC
         IpcCommand::SetTheme { slug } => vec![CoreCommand::SetThemeSlug(slug)],
         IpcCommand::ToggleHideUi => vec![CoreCommand::ToggleHideUi],
         IpcCommand::Rescan => vec![CoreCommand::Reload],
-        IpcCommand::PlayPath { path } => vec![CoreCommand::PlayPath(PathBuf::from(path))],
+        IpcCommand::PlayPath { path, position } => vec![match position {
+            Some(at) if at > 0.0 => CoreCommand::PlayPathAt { path: PathBuf::from(path), at },
+            _ => CoreCommand::PlayPath(PathBuf::from(path)),
+        }],
+        IpcCommand::PlayList { paths, start, shuffle } => vec![CoreCommand::PlayList {
+            paths: paths.into_iter().map(PathBuf::from).collect(),
+            start: start.map(PathBuf::from),
+            shuffle: shuffle.unwrap_or(false),
+        }],
         IpcCommand::PlayFolder { path, shuffle } => vec![CoreCommand::PlayFolder {
             path: PathBuf::from(path),
             shuffle: shuffle.unwrap_or(false),
@@ -2036,6 +2161,121 @@ mod tests {
         assert_eq!(n2.seq, 2);
         assert_eq!(bridge.latest_notice().unwrap().seq, 2);
         bridge.dec_clients();
+    }
+
+    /// A client of the phone port that says one line and reads one.
+    struct Phone(BufReader<tokio::net::tcp::OwnedReadHalf>, tokio::net::tcp::OwnedWriteHalf);
+
+    impl Phone {
+        async fn call(port: u16) -> Self {
+            for _ in 0..40 {
+                if let Ok(s) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
+                    let (r, w) = s.into_split();
+                    return Self(BufReader::new(r), w);
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("nobody listens on {port}");
+        }
+
+        async fn say(&mut self, line: &str) -> serde_json::Value {
+            self.1.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+            self.hear().await.expect("an answer")
+        }
+
+        async fn hear(&mut self) -> Option<serde_json::Value> {
+            let mut s = String::new();
+            let read = tokio::time::timeout(Duration::from_secs(5), self.0.read_line(&mut s)).await.expect("no answer in time");
+            (read.unwrap_or(0) > 0).then(|| serde_json::from_str(&s).unwrap())
+        }
+    }
+
+    /// Without a real network every caller comes from this PC. A key that was set by hand makes even
+    /// those show one, which is how a phone in the Wi-Fi is treated.
+    #[tokio::test]
+    async fn test_a_phone_needs_a_key_and_loses_it_when_it_is_taken_off_the_list() {
+        let dir = std::env::temp_dir().join(format!("tntron_phone_door_{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("music")).unwrap();
+        std::fs::write(dir.join("music/a.mp3"), b"sound").unwrap();
+        let root = dir.join("music").canonicalize().unwrap();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut core = CoreState::with_persistence(root.clone(), dir.join("state.json"));
+        core.persisted.android_link = crate::storage::AndroidLinkConfig { enabled: true, tcp_port: port, bind_host: "127.0.0.1".into(), auth_token: "by hand".into(), pc_id: "pc".into(), ..Default::default() };
+        core.android_bridge.update_config(core.persisted.android_link.clone());
+        let bridge = core.android_bridge.clone();
+
+        let (cmd_tx, mut cmd_rx) = mpsc::channel(16);
+        let (status_tx, status_rx) = watch::channel(TntronStatus::from_state(&core));
+        let (sub_tx, _) = broadcast::channel(16);
+        tokio::spawn(run_android_tcp_server(root.clone(), cmd_tx, status_rx, sub_tx.clone(), McBridgeHandle::new(Default::default()), bridge.clone()));
+        let got = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&got);
+        tokio::spawn(async move {
+            while let Some(c) = cmd_rx.recv().await {
+                seen.lock().unwrap().push(format!("{c:?}"));
+                core.handle_command(c);
+                let _ = status_tx.send(TntronStatus::from_state(&core));
+            }
+        });
+
+        let mut p = Phone::call(port).await;
+        let hello = p.say(r#"{"cmd":"hello"}"#).await;
+        assert_eq!((hello["hello"]["id"].as_str(), hello["hello"]["needs_code"].as_bool()), (Some("pc"), Some(true)));
+        assert_eq!(p.say(r#"{"cmd":"next"}"#).await["error"], "authentication required");
+        assert_eq!(p.say(r#"{"cmd":"get_library"}"#).await["error"], "authentication required");
+        assert_eq!(p.say(r#"{"cmd":"auth","token":"guess"}"#).await["error"], "invalid auth token");
+
+        assert_eq!(p.say(r#"{"cmd":"pair","id":"p-1","name":"Test phone"}"#).await["ok"], true);
+        assert!(!serde_json::to_string(&p.say(r#"{"cmd":"hello"}"#).await).unwrap().contains("\"code\""), "the code is not told over the network");
+        let code = bridge.status_snapshot().pairing.expect("a code").code;
+        let key = p.say(&format!(r#"{{"cmd":"pair_code","id":"p-1","code":"{code}"}}"#)).await["token"].as_str().expect("a key").to_string();
+
+        let auth = format!(r#"{{"cmd":"auth","token":"{key}"}}"#);
+        assert_eq!(p.say(&auth).await["ok"], true);
+        assert_eq!(p.say(r#"{"cmd":"hello"}"#).await["hello"]["needs_code"], false);
+        assert_eq!(p.say(r#"{"cmd":"shuffle"}"#).await["ok"], true);
+        let lib = p.say(r#"{"cmd":"get_library","limit":5}"#).await;
+        assert_eq!(lib["library"]["tracks"][0]["title"], "a");
+        assert!(p.say(r#"{"cmd":"get_android_status"}"#).await["android"]["phones"][0]["name"] == "Test phone");
+
+        let song = |key: &str| format!("GET /song?path={}/a.mp3&t={key} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n", root.display());
+        for (request, status, body) in [(song(&key), "200", "sound"), (song(""), "403", ""), (song("by+hand"), "200", "sound")] {
+            let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            s.write_all(request.as_bytes()).await.unwrap();
+            let mut b = String::new();
+            s.read_to_string(&mut b).await.unwrap();
+            assert!(b.starts_with(&format!("HTTP/1.1 {status}")) && b.ends_with(&format!("\r\n\r\n{body}")), "{b}");
+        }
+
+        // The second connection of a phone only listens.
+        let mut live = Phone::call(port).await;
+        live.say(&auth).await;
+        assert!(live.say(r#"{"cmd":"subscribe"}"#).await["state"].is_string());
+        assert_eq!(bridge.status_snapshot().android_clients, 1);
+
+        assert_eq!(p.say(r#"{"cmd":"unlink"}"#).await["ok"], true);
+        assert_eq!(p.say(r#"{"cmd":"next"}"#).await["error"], "authentication required", "an open connection ends with the key");
+        let _ = sub_tx.send(TntronStatus::from_state(&CoreState::new(root.clone())));
+        assert_eq!(live.hear().await, None, "and so does the one that listens");
+
+        let got = got.lock().unwrap().join(" ");
+        assert!(got.contains("ToggleShuffle") && !got.contains("NextTrack"), "{got}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn test_a_web_page_cannot_give_orders() {
+        let (client, server) = tokio::io::duplex(4096);
+        let (r, w) = tokio::io::split(server);
+        let (cmd_tx, mut cmd_rx) = mpsc::channel(4);
+        let (_s, status_rx) = watch::channel(TntronStatus::from_state(&CoreState::new(std::env::temp_dir().join("tntron_no_music"))));
+        let (b, sub_rx) = broadcast::channel(4);
+        let done = tokio::spawn(handle_client(r, w, cmd_tx, status_rx, sub_rx, McBridgeHandle::new(Default::default()), Door::open()));
+        let (_cr, mut cw) = tokio::io::split(client);
+        cw.write_all(b"POST / HTTP/1.1\r\nHost: 127.0.0.1:26262\r\n\r\n{\"cmd\":\"next\"}\n").await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), done).await.expect("it hangs up").unwrap().unwrap();
+        assert!(cmd_rx.recv().await.is_none(), "nothing was passed on");
+        drop(b);
     }
 
     #[tokio::test]

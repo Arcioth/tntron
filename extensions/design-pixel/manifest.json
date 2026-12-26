@@ -1,0 +1,11 @@
+{
+  "id": "tntron.design-pixel",
+  "name": "Pixel Design",
+  "version": "1.0.0",
+  "api_version": "1.0",
+  "description": "A picture you can rub, and keys the size of a thumb.",
+  "author": "tntron",
+  "main": "main.lua",
+  "permissions": ["designs:register"],
+  "platforms": ["android"]
+}

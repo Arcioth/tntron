@@ -51,6 +51,8 @@ pub enum MpvEvent {
 #[derive(Debug, Clone, PartialEq)]
 pub enum MpvCommand {
     LoadFile { path: String, replace: bool },
+    /// Where songs that are loaded from now on start, in seconds; `None` is the beginning.
+    StartAt(Option<f64>),
     TogglePause,
     SetPause(bool),
     Seek { seconds: f64, relative: bool },
@@ -72,6 +74,14 @@ impl MpvCommand {
                     "loadfile".into(),
                     path.clone().into(),
                     if *replace { "replace".into() } else { "append".into() },
+                ],
+                request_id: req_id,
+            },
+            Self::StartAt(at) => MpvRequest {
+                command: vec![
+                    "set_property".into(),
+                    "start".into(),
+                    at.map_or_else(|| "none".to_string(), |sec| format!("{sec:.3}")).into(),
                 ],
                 request_id: req_id,
             },

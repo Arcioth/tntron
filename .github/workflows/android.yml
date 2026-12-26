@@ -1,11 +1,15 @@
-name: Android APK
+name: Android
 
-# Builds the tntron Remote companion APK whenever the Android app changes, on any branch,
-# and keeps the result as a downloadable workflow artifact.
+# Builds and tests the tntron APK whenever the app or the code it shares with the PC changes,
+# on any branch, and keeps the result as a downloadable test build.
 on:
   push:
     paths:
       - "android-app/**"
+      - "extensions/**"
+      - "crates/tntron-core/**"
+      - "crates/tntron-android/**"
+      - "Cargo.toml"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -17,8 +21,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-apk:
-    runs-on: ubuntu-latest
+  apk:
+    # The system that also builds the releases (nightly.yml).
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,14 +44,40 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-android-
 
+      # With the permanent key a test build and a release can install over each other. Until there is one
+      # (android-app/make-key.sh), a throwaway key signs; keeping it lets one test build follow another.
+      - name: Get the signing key
+        env:
+          KEY_FILE: ${{ secrets.TNTRON_KEY_FILE }}
+        run: |
+          [ -z "$KEY_FILE" ] && exit 0
+          printf %s "$KEY_FILE" | base64 -d > "$RUNNER_TEMP/key.p12"
+          echo "TNTRON_KEYSTORE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
+
+      - name: Keep the test key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-test-key-1
+
       - name: Install Android SDK platform and build tools
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
 
-      - name: Run unit tests and build release APK
-        run: |
-          chmod +x android-app/gradlew
-          ./android-app/gradlew -p android-app testReleaseUnitTest assembleRelease --no-daemon --stacktrace
+      - name: Cache the Lua engine
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target/*-linux-android*/release
+          key: ubuntu-24.04-phone-engine-${{ hashFiles('Cargo.lock', 'crates/tntron-core/**', 'crates/tntron-android/**', 'extensions/**') }}
+          restore-keys: |
+            ubuntu-24.04-phone-engine-
+
+      - name: Build the app and run its tests
+        env:
+          TNTRON_KEYSTORE_PASSWORD: ${{ secrets.TNTRON_KEY_PASSWORD }}
+        run: android-app/build.sh dist testReleaseUnitTest --stacktrace
 
       - name: Upload overlay preview renders
         if: always()
@@ -56,9 +87,9 @@ jobs:
           path: android-app/app/build/overlay-preview/
           if-no-files-found: ignore
 
-      - name: Upload APK
+      - name: Upload the APK
         uses: actions/upload-artifact@v4
         with:
-          name: tntron-android-remote
-          path: android-app/app/build/outputs/apk/release/*.apk
+          name: tntron-android-test-build
+          path: dist/*.apk
           if-no-files-found: error
